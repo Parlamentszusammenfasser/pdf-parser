@@ -225,7 +225,7 @@ def sanitize_block(block: Block, min_conf: float | None = None) -> str:
 _OCR_GARBAGE_WORD_RE = re.compile(r"^[^\w§€$%&@]{2,}$")
 
 
-def is_ocr_noise(block: Block, table_cell: bool = False) -> bool:
+def is_ocr_noise(block: Block) -> bool:
     """An OCR block of mostly symbol soup or very low confidence words, too poor to keep in the body. Stricter
     than ``footers.looks_like_logo``, which only adds to a footer score."""
     text = " ".join(ln.text for ln in block.lines)
@@ -233,10 +233,6 @@ def is_ocr_noise(block: Block, table_cell: bool = False) -> bool:
     if not stripped:
         return True
     alnum = sum(ch.isalnum() for ch in stripped)
-    if table_cell:
-        # a poor read is still data: tesseract reads the amounts of BW Haushalt tables (17/1104) at a confidence
-        # of ~30, and "(+1,0)" is mostly signs; only the borders it reads as "|" or "_" are noise
-        return alnum == 0
     conf = block.confidence
     if alnum / len(stripped) < 0.4 and len(stripped) < 80:
         return True
