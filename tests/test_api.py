@@ -130,15 +130,15 @@ def test_issue_steps_and_codes_are_the_documented_ones():
     from pazufa_pdf_parser._pipeline.pipeline import Pipeline
 
     pipeline = Path(pazufa_pdf_parser.__file__).parent / "_pipeline"
-    calls = [
-        m for f in pipeline.rglob("*.py") for m in re.findall(r'\.issue\(\s*[^,]+,\s*([^,]+),\s*"(\w+)"', f.read_text())
-    ]
+    # Windows reads files as cp1252 unless told otherwise and fails on the sources' UTF-8 comments
+    sources = [f.read_text(encoding="utf-8") for f in pipeline.rglob("*.py")]
+    calls = [m for source in sources for m in re.findall(r'\.issue\(\s*[^,]+,\s*([^,]+),\s*"(\w+)"', source)]
     # a new code must be added to ISSUE_CODES and the README; each code is recorded in one place
     assert sorted(code for _, code in calls) == sorted(ISSUE_CODES)
     named = {step.strip('"') for step, _ in calls if step.startswith('"')}
     assert named == {"extract", "ocr", "garbled"}  # the scan works; the rest are step names
     assert set(Pipeline().names()) | named == ISSUE_STEPS
-    readme = (Path(__file__).parents[1] / "README.md").read_text()
+    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
     assert all(f"`{c}`" in readme for c in ISSUE_CODES | ISSUE_STEPS)
 
 

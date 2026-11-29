@@ -197,6 +197,7 @@ class TestRobustness:
         long_scan = threading.Thread(target=run, args=("lang", 5))
         long_scan.start()
         while not log.exists():
+            assert long_scan.is_alive(), "the long scan ended without running tesseract"  # else this waits forever
             time.sleep(0.01)
         run("kurz", 1)
         long_scan.join()
@@ -350,10 +351,9 @@ def test_structured_lines_are_not_glued_by_flow_merge(parsed):
 
 def fake_tesseract(tmp_path, log, exit_code=0):
     """A tesseract stand-in that takes 0.3 s per page, finds no words and logs each run to ``log``."""
-    script = tmp_path / "tesseract"
-    script.write_text(
-        f"""#!{sys.executable}
-import sys, time
+    return executable_script(
+        tmp_path / "tesseract",
+        f"""import sys, time
 if "--list-langs" in sys.argv:
     print("List of available languages (1):\\ndeu")
     sys.exit(0)
@@ -365,7 +365,19 @@ if {exit_code}:
     print("Error: page image unreadable", file=sys.stderr)
 print("level\\tpage_num\\tblock_num\\tpar_num\\tline_num\\tword_num\\tleft\\ttop\\twidth\\theight\\tconf\\ttext")
 sys.exit({exit_code})
-"""
+""",
     )
-    script.chmod(0o755)
-    return str(script)
+
+
+def executable_script(path, source):
+    """Write Python ``source`` as a command that subprocess can start, and return that command."""
+    if sys.platform != "win32":
+        path.write_text(f"#!{sys.executable}\n{source}", encoding="utf-8")
+        path.chmod(0o755)
+        return str(path)
+    # Windows ignores the shebang line and only starts files with an executable extension
+    script = path.with_suffix(".py")
+    script.write_text(source, encoding="utf-8")
+    launcher = path.with_suffix(".cmd")
+    launcher.write_text(f'@"{sys.executable}" "{script}" %*\n')
+    return str(launcher)

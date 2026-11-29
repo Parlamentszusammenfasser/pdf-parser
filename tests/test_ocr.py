@@ -1,6 +1,5 @@
 """OCR path (requires tesseract with German language data)."""
 
-import sys
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -12,6 +11,7 @@ from pazufa_pdf_parser._pipeline.extract.ocr import OcrResult, parse_tsv
 from pazufa_pdf_parser._pipeline.model import BBox, Word
 from pazufa_pdf_parser._pipeline.pipeline import Pipeline
 from pdfgen import T, make_pdf, make_scanned_pdf, paragraph
+from test_pipeline import executable_script
 
 pytestmark = pytest.mark.ocr
 
@@ -141,8 +141,7 @@ def test_tesseract_runs_single_threaded(monkeypatch, user_limit, expected):
 
 
 # counts the OCR runs alive when one starts; `--list-langs` probes are not OCR runs
-COUNTING_TESSERACT = """#!{python}
-import os, subprocess, sys, time
+COUNTING_TESSERACT = """import os, subprocess, sys, time
 from pathlib import Path
 
 if "--list-langs" in sys.argv:
@@ -162,10 +161,8 @@ finally:
 
 
 def test_shared_ocr_caps_tesseract_runs_across_parses(tmp_path):
-    wrapper = tmp_path / "tesseract"
-    wrapper.write_text(COUNTING_TESSERACT.format(python=sys.executable, dir=str(tmp_path)))
-    wrapper.chmod(0o755)
-    engine = Ocr(max_parallel=2, dpi=100, detect_orientation=False, tesseract_cmd=str(wrapper))
+    wrapper = executable_script(tmp_path / "tesseract", COUNTING_TESSERACT.format(dir=str(tmp_path)))
+    engine = Ocr(max_parallel=2, dpi=100, detect_orientation=False, tesseract_cmd=wrapper)
     scan = make_scanned_pdf([LETTER_LINES] * 4, dpi=100)
     with ThreadPoolExecutor(3) as ex:
         list(ex.map(lambda _: parse(scan, ParseOptions(ocr_engine=engine)), range(3)))
