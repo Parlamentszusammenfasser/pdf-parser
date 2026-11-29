@@ -257,6 +257,17 @@ class TestBlocks:
         blocks = split_blocks(lines, 1)
         assert len(blocks) == 2
 
+    def test_heading_under_a_table_stays_apart_from_its_paragraph(self):
+        # 17/1104 p. 50: under a table, date, signer and "Begründung" stand apart and outnumber the paragraph's lines
+        rows = [(100, "Stuttgart, 10. März 2021"), (126, "Die Ministerin"), (152, "Begründung")]
+        rows += [(178, "Mit dem Gesetz wird der Zuschuss"), (191, "an die Träger erhöht."), (231, "Anlage")]
+        lines = build_lines([w for y, text in rows for w in words_for(70, y, text)])
+        blocks = split_blocks(lines, 1, short_paragraphs=True)
+        assert [b.raw_text for b in blocks][2:4] == [
+            "Begründung",
+            "Mit dem Gesetz wird der Zuschuss\nan die Träger erhöht.",
+        ]
+
     @pytest.mark.parametrize(
         "texts,kinds",
         [

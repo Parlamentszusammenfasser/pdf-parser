@@ -90,7 +90,8 @@ def line_pitch(lines: list[Line], short_paragraphs: bool = False) -> float:
     if len(pos) < 3:
         # too few lines to know the leading: assume at most ~1.3 line heights
         return min(median(pos) if pos else h * 1.2, h * 1.3)
-    return median(sorted(pos)[: (len(pos) + 1) // 2] if short_paragraphs else pos)
+    # of an odd count the middle pitch is left out: in a leaf of one paragraph under three spaced lines it is a gap
+    return median(sorted(pos)[: len(pos) // 2] if short_paragraphs else pos)
 
 
 def split_blocks(lines: list[Line], page: int, region_id: str = "", short_paragraphs: bool = False) -> list[Block]:
