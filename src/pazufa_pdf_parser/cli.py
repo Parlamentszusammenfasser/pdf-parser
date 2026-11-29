@@ -7,6 +7,7 @@ pazufa-pdf-parser formats
 from __future__ import annotations
 
 import argparse
+import io
 import sys
 import time
 from pathlib import Path
@@ -158,6 +159,12 @@ def _output_stem(f: Path, extensions: list[str], used: set[str]) -> str:
     return stem
 
 
+def _utf8_stdout() -> None:
+    # Windows encodes a redirected stdout as cp1252, which lacks the Czech "ě" of the bilingual BY Staatsvertrag
+    if isinstance(sys.stdout, io.TextIOWrapper):  # a stdout replaced by the caller takes any text as it is
+        sys.stdout.reconfigure(encoding="utf-8")
+
+
 def _issue_text(i: Issue) -> str:
     where = f" p{i.page}" if i.page else ""
     return f"{i.step}{where}: {i.message}"
@@ -185,6 +192,8 @@ def _cmd_extract(args: argparse.Namespace, ap: argparse.ArgumentParser) -> int:
     if args.output is None and not to_stdout:
         print("error: several inputs or formats need an output directory (-o DIR)", file=sys.stderr)
         return EXIT_USAGE
+    if to_stdout:
+        _utf8_stdout()
     try:
         opts = _options(args)
     except ValueError as e:
