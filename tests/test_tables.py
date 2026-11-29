@@ -150,6 +150,17 @@ def test_table_closing_the_page_is_no_footer():
     assert "3.000,0 3.000,0" in d.text()
 
 
+def test_footer_below_a_table_stays_a_footer():
+    # only the rows beside a column border are table rows: the letterhead footer under a table is no table row
+    table = [t for x, v in [(63, "Beamtenbund"), (153, "12 Stellen")] for t in paragraph(x, 663, [v], 9)]
+    footer = paragraph(
+        60, 790, ["Haus des Landtags · Konrad-Adenauer-Straße 3 · Telefon 0711 2063-0 · www.landtag-bw.de"], 7
+    )
+    d = parse(make_pdf([paragraph(60, 560, PROSE) + table + grid([60, 150, 250], [660, 676]) + footer]), NO_OCR)
+    assert "Beamtenbund 12 Stellen" in d.text()
+    assert "Telefon" not in d.text()
+
+
 def test_text_between_tables_keeps_its_paragraphs():
     # 17/1104 p. 36: a title over items that each end in a small table; cut off by the tables, the title's own
     # spaced-out lines would pass for the leading and run on into one paragraph
