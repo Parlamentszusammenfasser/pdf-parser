@@ -294,6 +294,7 @@ def image_coverage(page: pdfium.PdfPage) -> float:
 
 
 MAX_RULE_WIDTH = 2.0  # pt; table borders and underlines are hairlines, shaded cells and frames are wider
+MAX_LEAN = 0.1  # pt; a border drawn as a line runs straight across or down the page
 
 
 def page_rules(page: pdfium.PdfPage) -> list[BBox]:
@@ -319,13 +320,15 @@ Rect = tuple[float, float, float, float]
 
 
 def _path_boxes(obj: pdfium.PdfObject) -> list[Rect]:
-    """A path's bounds in page space, or those of each line it strokes. A filled path draws areas (shading, logos,
-    outlined glyphs), so only its bounds can be a rule."""
+    """A path's bounds in page space, or those of each line it strokes upright. A filled path draws areas (shading,
+    logos, outlined glyphs), so only its bounds can be a rule."""
     bounds = obj.get_bounds()
     if _is_rule(BBox(*bounds)) or not _stroked(obj):
         return [_in_page(obj, bounds)]
     m = obj.get_matrix()
     lines = [(m.on_point(*a), m.on_point(*b)) for a, b in _path_lines(obj)]
+    if any(min(abs(a[0] - b[0]), abs(a[1] - b[1])) > MAX_LEAN for a, b in lines):
+        return [_in_page(obj, bounds)]  # a map outline or a chart curve: thousands of short strokes, no borders
     return [_in_page(obj, (min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]))) for a, b in lines]
 
 

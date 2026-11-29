@@ -55,6 +55,9 @@ ANHOERUNG = [
     *[t for i, c in enumerate(["für Kreise", "Stellen", "im Haushalt 2027", "4"]) for t in cell(i, 187, [c])],
 ]
 ROW_YS = [96, 113, 166, 183, 200]
+# a vector map strokes a parcel border as one path of thousands of short, leaning lines
+ZIGZAG = [(60 + 3 * (i % 150), 400 + 20 * (i // 150) + i % 2 / 2) for i in range(3200)]
+MAP_OUTLINE = Lines([(*a, *b) for a, b in zip(ZIGZAG, ZIGZAG[1:])])
 
 
 @pytest.mark.parametrize(
@@ -64,8 +67,9 @@ ROW_YS = [96, 113, 166, 183, 200]
         (grid(XS, ROW_YS), {"rotate": 90}),
         (grid(XS, ROW_YS), {"form": (0.9, 0, 0, 0.9, 20, 40)}),
         (stroked_rows(XS, ROW_YS), {}),
+        ([*stroked_rows(XS, ROW_YS), MAP_OUTLINE], {}),
     ],
-    ids=["upright", "rotated", "form-xobject", "stroked-rows"],
+    ids=["upright", "rotated", "form-xobject", "stroked-rows", "stroked-rows-above-a-map"],
 )
 def test_table_read_row_by_row_each_cell_whole(borders, placed):
     # a row of one-line cells stays one line, and rows never join as one paragraph ("12" / "für Kreise")
