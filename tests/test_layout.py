@@ -296,8 +296,22 @@ class TestBlocks:
                 ],
                 "PL",
             ),
+            (
+                [
+                    "Für die Erstattung der Kosten gilt das Verfahren nach",
+                    "§ 12 Absatz 3 des Landesverwaltungsgesetzes entsprechend,",
+                    "§ 13 bleibt unberührt.",
+                ],
+                "PL",
+            ),
         ],
-        ids=["numbered", "bullets-after-a-running-line", "dash-inside-a-sentence", "dash-before-a-numbered-item"],
+        ids=[
+            "numbered",
+            "bullets-after-a-running-line",
+            "dash-inside-a-sentence",
+            "dash-before-a-numbered-item",
+            "sections-in-a-sentence",
+        ],
     )
     def test_list_items_split(self, texts, kinds):
         blocks = split_blocks(build_lines(lines_block(70, 100, texts)), 1)

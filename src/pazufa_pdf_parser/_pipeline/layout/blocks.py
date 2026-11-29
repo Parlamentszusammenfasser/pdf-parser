@@ -17,8 +17,8 @@ LIST_MARKER_RE = re.compile(
       | \(?[a-z]{1,3}\)\s                # a)  aa)  (b)
       | [IVXLC]{1,6}\.\s                 # I.  II.
       | [A-Z][.)]\s                      # A)  B.
-      | §\s?\d                           # § 1
-      | Art(ikel|\.)\s?\d                # Artikel 1 / Art. 1
+      | §\s?\d+                          # § 12
+      | Art(ikel|\.)\s?\d+               # Artikel 1 / Art. 12
     )""",
     re.X,
 )
