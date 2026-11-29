@@ -161,6 +161,15 @@ def test_text_between_tables_keeps_its_paragraphs():
     ]
 
 
+def test_prose_set_wider_than_a_table_keeps_its_paragraph():
+    # the area's leading is the table's when its small cells outnumber the prose lines; prose set at its own,
+    # wider leading must not be cut at every line
+    cell = ["Zeile eins der Zelle", "Zeile zwei der Zelle", "Zeile drei der Zelle"]
+    ys = [200 + 32 * i for i in range(7)]
+    table = [t for y in ys[:-1] for x in (63, 203, 343) for t in paragraph(x, y + 3, cell, 7, leading=1.2)]
+    assert " ".join(PROSE) in texts(paragraph(60, 100, PROSE, leading=1.5) + table + grid([60, 200, 340, 480], ys))
+
+
 def test_map_hatching_is_no_table():
     # a Bebauungsplan map hatched in thousands of separate strokes; joining them pairwise takes seconds
     strokes = [BBox(x, y, x + 3, y + 0.3) for x in range(0, 600, 6) for y in range(0, 800, 20)]
