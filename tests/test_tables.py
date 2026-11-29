@@ -10,11 +10,18 @@ from pazufa_pdf_parser import OcrMode, ParseOptions, parse
 from pazufa_pdf_parser._pipeline.extract.ocr import OcrResult
 from pazufa_pdf_parser._pipeline.layout.segment import _table_rules
 from pazufa_pdf_parser._pipeline.model import BBox, TextSource, Word
-from pdfgen import Rule, T, make_pdf, paragraph
+from pdfgen import Lines, Rule, T, make_pdf, paragraph
 
 
 def grid(xs, ys, w=0.5):
     return [Rule(xs[0], y, xs[-1], y + w) for y in ys] + [Rule(x, ys[0], x + w, ys[-1]) for x in xs]
+
+
+def stroked_rows(xs, ys, stroke=True):
+    # BW Haushalt tables (17/1104) stroke the borders of each row as one path: its top and its column borders
+    rows = [[(xs[0], y0, xs[-1], y0), *[(x, y0, x, y1) for x in xs]] for y0, y1 in zip(ys, ys[1:])]
+    rows[-1].append((xs[0], ys[-1], xs[-1], ys[-1]))
+    return [Lines(r, stroke) for r in rows]
 
 
 def texts(items):
@@ -46,18 +53,23 @@ ANHOERUNG = [
     *cell(3, 117, ["Der Gesetzentwurf hat aus-", "schließlich den Tarifübertrag", "zum Gegenstand."]),
     *[t for i, c in enumerate(["Städtetag", "Stellen", "im Haushalt 2026", "12"]) for t in cell(i, 170, [c])],
     *[t for i, c in enumerate(["für Kreise", "Stellen", "im Haushalt 2027", "4"]) for t in cell(i, 187, [c])],
-    *grid(XS, [96, 113, 166, 183, 200]),
 ]
+ROW_YS = [96, 113, 166, 183, 200]
 
 
 @pytest.mark.parametrize(
-    "placed",
-    [{}, {"rotate": 90}, {"form": (0.9, 0, 0, 0.9, 20, 40)}],
-    ids=["upright", "rotated", "form-xobject"],
+    "borders, placed",
+    [
+        (grid(XS, ROW_YS), {}),
+        (grid(XS, ROW_YS), {"rotate": 90}),
+        (grid(XS, ROW_YS), {"form": (0.9, 0, 0, 0.9, 20, 40)}),
+        (stroked_rows(XS, ROW_YS), {}),
+    ],
+    ids=["upright", "rotated", "form-xobject", "stroked-rows"],
 )
-def test_table_read_row_by_row_each_cell_whole(placed):
+def test_table_read_row_by_row_each_cell_whole(borders, placed):
     # a row of one-line cells stays one line, and rows never join as one paragraph ("12" / "für Kreise")
-    d = parse(make_pdf([ANHOERUNG], **placed), NO_OCR)
+    d = parse(make_pdf([ANHOERUNG + borders], **placed), NO_OCR)
     assert [b.text for b in d.pages[0].blocks] == [
         "Übersicht über die von den Verbänden im Anhörungsverfahren vorgetragenen Anliegen",
         "Verband Anliegen Begründung Votum",
@@ -118,8 +130,10 @@ BETWEEN_2_AND_3 = (LINE_TOP[1] + 11 + LINE_TOP[2]) / 2
                 for t in paragraph(x, LINE_TOP[3] + 23, [v])
             ],
         ],
+        # a filled path (a logo, outlined glyphs) draws areas, not lines
+        stroked_rows([55, 200, 400], [LINE_TOP[0] - 3, BETWEEN_2_AND_3, LINE_TOP[3] + 14], stroke=False),
     ],
-    ids=["frame", "underline", "table-beside", "table-below"],
+    ids=["frame", "underline", "table-beside", "table-below", "filled-path"],
 )
 def test_rules_that_are_no_row_border_keep_a_paragraph_whole(rules):
     assert " ".join(PROSE) in texts(paragraph(60, 100, PROSE) + rules)
@@ -189,8 +203,27 @@ def test_rules_dropped_when_ocr_turns_the_page(monkeypatch):
             x += 6 * (len(t) + 1)
     turned = OcrResult(words=words, width=842.0, height=595.0, rotation=90, mean_confidence=95)
     monkeypatch.setattr("pazufa_pdf_parser._pipeline.extract.ocr_image", lambda *a, **k: turned)
-    d = parse(make_pdf([ANHOERUNG]), ParseOptions(ocr=OcrMode.ALWAYS))
+    d = parse(make_pdf([ANHOERUNG + grid(XS, ROW_YS)]), ParseOptions(ocr=OcrMode.ALWAYS))
     assert " ".join(PROSE) in d.text()
+
+
+@pytest.mark.ocr
+def test_low_confidence_amount_in_a_table_cell_is_kept(monkeypatch):
+    # tesseract reads the amounts of a BW Haushalt table (17/1104) at a confidence of ~30: in a cell of its own an
+    # amount is still data, the same read beside the table is noise
+    def ocr_word(t, x, y, conf):
+        return Word(t, BBox(x, y, x + 6 * len(t), y + 9), 9, source=TextSource.OCR, confidence=conf)
+
+    words = [ocr_word("8,5", 400, 300, 30)]
+    for y, title, change in [(104, "Zuschüsse", "(+1,0)"), (144, "Geräte", "(+4.395,2)")]:
+        words += [ocr_word(title, 63, y, 95), ocr_word("an", 63, y + 12, 95), ocr_word("Träger", 81, y + 12, 95)]
+        words += [ocr_word("zu", 203, y, 95), ocr_word("setzen", 221, y, 95), ocr_word("94,5", 263, y, 95)]
+        words.append(ocr_word(change, 300, y + 12, 30))  # set right, under the amount
+    read = OcrResult(words=words, width=595.0, height=842.0, rotation=0, mean_confidence=80)
+    monkeypatch.setattr("pazufa_pdf_parser._pipeline.extract.ocr_image", lambda *a, **k: read)
+    text = parse(make_pdf([grid([60, 200, 360], [100, 140, 180])]), ParseOptions(ocr=OcrMode.ALWAYS)).text()
+    assert "(+1,0)" in text and "(+4.395,2)" in text
+    assert "8,5" not in text
 
 
 def test_unreadable_page_objects_leave_the_text(monkeypatch):

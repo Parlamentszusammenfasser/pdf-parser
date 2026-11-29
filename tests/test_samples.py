@@ -347,6 +347,17 @@ def test_bw_anhoerung_table_read_cell_by_cell():
 
 
 @pytest.mark.ocr
+@pytest.mark.slow
+def test_bw_haushalt_table_amount_follows_its_row():
+    # 17/1104 p. 92: the Änderungsantrag table strokes the borders of each row as one path; the amount reads after
+    # the title it changes, and the date of the motion stays below the table
+    page = sample("drs-17-1104-garbled-146p.pdf").pages[91]
+    txt = "\n".join(b.text for b in page.blocks)
+    row = ["Zweckbestimmung", "Zuschüsse für den Erhalt", "zu setzen 3.000,0", "22.11.2021"]
+    assert sorted(row, key=txt.index) == row
+
+
+@pytest.mark.ocr
 def test_letter_signatures_side_by_side_read_left_first():
     # the two signatories pair up line for line in one size, so neither is a sidebar
     txt = _txt("scan-rotate-270-footer-logo.pdf")

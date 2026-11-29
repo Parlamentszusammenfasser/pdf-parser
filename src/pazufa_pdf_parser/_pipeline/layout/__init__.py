@@ -133,7 +133,7 @@ def analyze_layout(pages: list[Page], options: ParseOptions, doc: Document) -> N
                 continue
             keep: list[Block] = []
             for b in region.blocks:
-                if any(w.confidence is not None for ln in b.lines for w in ln.words) and is_ocr_noise(b):
+                if any(w.confidence is not None for ln in b.lines for w in ln.words) and is_ocr_noise(b, region.ruled):
                     b.kind = BlockKind.NOISE
                     page.extras.append(b)
                 else:
