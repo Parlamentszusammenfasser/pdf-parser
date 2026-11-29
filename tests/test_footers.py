@@ -81,12 +81,13 @@ FULL_PAGE_FOOT = 60 + 54.5 * 11 + 2 * 14.85 + 11 + 14  # 14 pt below the last pa
 def test_footer_close_under_a_page_set_full(last_line, others_at, footer):
     # 17/1104 p. 105: no clear gap sets the footer OCR reads as "Seite" apart from the body; only a footer where
     # other pages print theirs is told from it, and no footnote (BY Staatsvertrag map scale)
-    pages = [body() + [T(400, others_at, f, 8)] for f in ("Seite l vonl", "Seite 1")]
-    pages.append(FULL_PAGE + [T(400, FULL_PAGE_FOOT, last_line, 8)])
+    # the full page comes first, before the pages whose footers mark the band
+    pages = [FULL_PAGE + [T(400, FULL_PAGE_FOOT, last_line, 8)]]
+    pages += [body() + [T(400, others_at, f, 8)] for f in ("Seite l vonl", "Seite 1")]
     d = parse(make_pdf(pages), NO_OCR)
-    assert ((3, last_line) in footer_lines(d)) is footer
-    assert (last_line in d.text(pages=[3])) is not footer
-    assert not [b for b in d.pages[2].blocks if b.kind is BlockKind.FOOTNOTE]
+    assert ((1, last_line) in footer_lines(d)) is footer
+    assert (last_line in d.text(pages=[1])) is not footer
+    assert not [b for b in d.pages[0].blocks if b.kind is BlockKind.FOOTNOTE]
 
 
 def test_text_close_under_pages_set_full_is_no_page_bottom():

@@ -288,8 +288,16 @@ class TestBlocks:
                 ],
                 "P",
             ),
+            (
+                [
+                    "Der kinderbezogene Teil des Familienzuschlags erhöht sich für das erste Kind",
+                    "– wie im Ausschuss beschlossen – um 28,41 Euro in den Gruppen:",
+                    "1. A 7 bis A 10",
+                ],
+                "PL",
+            ),
         ],
-        ids=["numbered", "bullets-after-a-running-line", "dash-inside-a-sentence"],
+        ids=["numbered", "bullets-after-a-running-line", "dash-inside-a-sentence", "dash-before-a-numbered-item"],
     )
     def test_list_items_split(self, texts, kinds):
         blocks = split_blocks(build_lines(lines_block(70, 100, texts)), 1)

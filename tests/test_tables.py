@@ -225,20 +225,20 @@ def test_rules_dropped_when_ocr_turns_the_page(monkeypatch):
 @pytest.mark.ocr
 def test_low_confidence_amount_in_a_table_cell_is_kept(monkeypatch):
     # tesseract reads the amounts of a BW Haushalt table (17/1104) at a confidence of ~30: in a cell of its own an
-    # amount is still data, the same read beside the table is noise
+    # amount is still data, the same read beside the table is noise, and so is a cell border read as "|"
     def ocr_word(t, x, y, conf):
         return Word(t, BBox(x, y, x + 6 * len(t), y + 9), 9, source=TextSource.OCR, confidence=conf)
 
-    words = [ocr_word("8,5", 400, 300, 30)]
+    words = [ocr_word("8,5", 400, 300, 30), ocr_word("|", 63, 184, 30)]
     for y, title, change in [(104, "Zuschüsse", "(+1,0)"), (144, "Geräte", "(+4.395,2)")]:
         words += [ocr_word(title, 63, y, 95), ocr_word("an", 63, y + 12, 95), ocr_word("Träger", 81, y + 12, 95)]
         words += [ocr_word("zu", 203, y, 95), ocr_word("setzen", 221, y, 95), ocr_word("94,5", 263, y, 95)]
         words.append(ocr_word(change, 300, y + 12, 30))  # set right, under the amount
     read = OcrResult(words=words, width=595.0, height=842.0, rotation=0, mean_confidence=80)
     monkeypatch.setattr("pazufa_pdf_parser._pipeline.extract.ocr_image", lambda *a, **k: read)
-    text = parse(make_pdf([grid([60, 200, 360], [100, 140, 180])]), ParseOptions(ocr=OcrMode.ALWAYS)).text()
+    text = parse(make_pdf([grid([60, 200, 360], [100, 140, 180, 200])]), ParseOptions(ocr=OcrMode.ALWAYS)).text()
     assert "(+1,0)" in text and "(+4.395,2)" in text
-    assert "8,5" not in text
+    assert "8,5" not in text and "|" not in text
 
 
 def test_unreadable_page_objects_leave_the_text(monkeypatch):
