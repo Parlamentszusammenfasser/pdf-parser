@@ -55,7 +55,8 @@
      Review: table rows are never zone footers; text between tables splits with the leading of its closer lines;
      rules inside form XObjects count; pages of >3000 hairlines skip tables. Second review: a stroked grid path
      counts line by line; OCR table cells keep low-confidence amounts; a page set full finds its footer where
-     other pages print theirs; hyphenated words in cells stay whole; a repeated bullet starts a list.
+     other pages print theirs; hyphenated words in cells stay whole; a repeated bullet starts a list; a heading
+     under a table stays apart from its paragraph; a map outline's strokes are no table borders.
 [x] T32 sideways pages (#47): on a page turned upright, lines upright on the paper beyond the body are header,
      footer or page number (BW Drs. 18/623 pp. 64–65, BY GVBl pp. 193–195 now get their printed page)
 [-] T16 type-aware `letter_footer` step after classify: dropped, classification and fields removed (#14)
