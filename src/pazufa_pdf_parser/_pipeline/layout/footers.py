@@ -20,7 +20,8 @@ vertical gap that ends the body. Each block in the zone is scored on
 Blocks scoring above :data:`THRESHOLD` become ``FOOTER`` furniture (still in
 ``raw`` output). Numbered notes become ``FOOTNOTE`` blocks, which stay content.
 Text that simply continues to the page bottom never forms a zone because no gap
-separates it.
+separates it; on a page set full, only a footer where other pages print theirs is
+told from the body.
 """
 
 from __future__ import annotations
@@ -58,30 +59,33 @@ _TOKEN_RE = re.compile(r"[^\W_]{3,}")
 class _Zone:
     blocks: list[Block]
     gap: float  # whitespace between the body and the zone
+    clear: bool = True  # a gap of its own sets the zone apart from the body
 
 
 def _tokens(text: str) -> set[str]:
     return {re.sub(r"\d", "#", t.lower()) for t in _TOKEN_RE.findall(text)}
 
 
-def _bottom_zone(page: Page, sep: float, skip: set[int]) -> _Zone | None:
-    blocks = [b for b in page.blocks if b.raw_text.strip() and id(b) not in skip]
+def _bottom_zone(page: Page, sep: float, min_gap: float, skip: set[int]) -> _Zone | None:
+    """The blocks below the page's last gap of ``sep``. Where the body runs on past ``ZONE_TOP`` without one, as on
+    a page set full (17/1104 p. 105), the blocks below its widest gap of ``min_gap`` there."""
+    blocks = sorted((b for b in page.blocks if b.raw_text.strip() and id(b) not in skip), key=lambda b: b.bbox.y0)
     if not blocks:
         return None
-    blocks.sort(key=lambda b: b.bbox.y0)
     zone = [blocks[-1]]
     top = blocks[-1].bbox.y0
-    gap = None
+    widest = None
     for b in reversed(blocks[:-1]):
+        if top < page.height * ZONE_TOP:
+            return widest  # the zone would be too large to be a footer
         g = top - b.bbox.y1
         if g >= sep:
-            gap = g
-            break
+            return _Zone(zone, g)
+        if g >= min_gap and (widest is None or g > widest.gap):
+            widest = _Zone(list(zone), g, clear=False)
         zone.append(b)
         top = min(top, b.bbox.y0)
-    if gap is None or top < page.height * ZONE_TOP:
-        return None  # body runs down to the bottom, or the zone is too large to be a footer
-    return _Zone(zone, gap)
+    return None  # body runs down to the bottom
 
 
 def lexicon_hits(text: str) -> int:
@@ -160,23 +164,30 @@ def refine_footers(doc: Document) -> int:
     sep = max(1.8 * body_size, 14.0)
     zones: dict[int, _Zone] = {}
     for i, page in enumerate(doc.pages):
-        z = _bottom_zone(page, sep, page.block_ids(lambda r: r.synopsis))
+        z = _bottom_zone(page, sep, body_size, page.block_ids(lambda r: r.synopsis))
         if z is not None:
             zones[i] = z
-    # bottom text per page for the repetition test: zone blocks + footers found earlier
+    # bottom text per page for the repetition test: footers found earlier + the blocks a gap sets apart
     bottom_tokens: dict[int, set[str]] = {}
     for i, page in enumerate(doc.pages):
         texts = [b.raw_text for b in page.furniture if b.kind in (BlockKind.FOOTER, BlockKind.PAGE_NUMBER)]
-        if i in zones:
+        if i in zones and zones[i].clear:
             texts += [b.raw_text for b in zones[i].blocks]
         bottom_tokens[i] = _tokens(" ".join(texts))
 
     moved = 0
-    for i, z in zones.items():
+    # zones set apart by a gap first: their footers show where a page set full prints its own (17/1104 p. 105)
+    for i, z in sorted(zones.items(), key=lambda iz: not iz[1].clear):
         page = doc.pages[i]
         others = [other for j, other in bottom_tokens.items() if j != i and other]
         table = page.block_ids(lambda r: r.ruled)  # a small table closing the page (17/1104 p. 36) is no footer
-        for b in _zone_footers(z, page.number, body_size, others):
+        footers = _zone_footers(z, page.number, body_size, others)
+        if not z.clear:
+            # without a gap, only a footer where other pages print theirs is told from the body: a BY Tagesordnung
+            # repeats "Im federführenden Ausschuss …" at every page bottom
+            rows = [f.bbox for o in doc.pages if o is not page for f in o.furniture if f.kind is BlockKind.FOOTER]
+            footers = [b for b in footers if any(r.y0 < b.bbox.y1 and b.bbox.y0 < r.y1 for r in rows)]
+        for b in footers:
             if id(b) not in table and page.layout is not None and _detach(page.layout, b):
                 b.kind = BlockKind.FOOTER
                 b.labels.add("footer:zone")
@@ -191,7 +202,7 @@ def _zone_footers(z: _Zone, page: int, body_size: float, others: list[set[str]])
     footers: list[Block] = []
     rest: list[Block] = []
     for b in z.blocks:
-        if is_footnote(b, body_size):
+        if z.clear and is_footnote(b, body_size):  # the scale of a map ("10 km") close under the body is none
             b.kind = BlockKind.FOOTNOTE
             continue
         repeated = _repeated(_tokens(b.raw_text), others)

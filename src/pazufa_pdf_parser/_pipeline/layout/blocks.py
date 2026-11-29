@@ -17,8 +17,8 @@ LIST_MARKER_RE = re.compile(
       | \(?[a-z]{1,3}\)\s                # a)  aa)  (b)
       | [IVXLC]{1,6}\.\s                 # I.  II.
       | [A-Z][.)]\s                      # A)  B.
-      | §\s?\d                           # § 1
-      | Art(ikel|\.)\s?\d                # Artikel 1 / Art. 1
+      | §\s?\d+                          # § 12
+      | Art(ikel|\.)\s?\d+               # Artikel 1 / Art. 12
     )""",
     re.X,
 )
@@ -26,14 +26,21 @@ _DATE_LIKE_RE = re.compile(
     r"^\d{1,3}\.\s?(Wahlperiode|Legislaturperiode|Sitzung|Plenum|Plenarsitzung|Jahrhundert|Lesung|Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|\d{1,2}\.)",
     re.I,
 )
+WORD_GAP = 1.5  # of a line height: the halves of a word broken over two lines lie closer than this
 _END_PUNCT = tuple(".:;!?")
 _HYPHENATED_END_RE = re.compile(rf"[a-zäöüß][{HYPHENS}]$")
 _LOWER_START_RE = re.compile(r"[a-zäöüß]")
 
 
-def starts_with_marker(text: str) -> bool:
+def _marker(text: str) -> str:
+    """The list marker a line starts with ("" if none)."""
     t = text.lstrip()
-    return bool(LIST_MARKER_RE.match(t)) and not _DATE_LIKE_RE.match(t)
+    m = LIST_MARKER_RE.match(t)
+    return m.group().strip() if m and not _DATE_LIKE_RE.match(t) else ""
+
+
+def starts_with_marker(text: str) -> bool:
+    return bool(_marker(text))
 
 
 def _all_bold(line: Line) -> bool:
@@ -75,39 +82,44 @@ def _pitches(lines: list[Line]) -> list[float]:
     return [b.bbox.y0 - a.bbox.y0 for a, b in zip(lines, lines[1:])]
 
 
-def line_pitch(lines: list[Line]) -> float:
-    """The typical pitch of consecutive lines: the leading of the running text."""
+def line_pitch(lines: list[Line], short_paragraphs: bool = False) -> float:
+    """The typical pitch of consecutive lines: the leading of the running text. Between ``short_paragraphs`` the
+    gaps are as common as the lines within, so the leading is the median of the closer half."""
     h = median(ln.bbox.height for ln in lines)
     pos = [p for p in _pitches(lines) if p > 0.5 * h]
     if len(pos) < 3:
         # too few lines to know the leading: assume at most ~1.3 line heights
         return min(median(pos) if pos else h * 1.2, h * 1.3)
-    return median(pos)
+    # of an odd count the middle pitch is left out: in a leaf of one paragraph under three spaced lines it is a gap
+    return median(sorted(pos)[: len(pos) // 2] if short_paragraphs else pos)
 
 
-def split_blocks(lines: list[Line], page: int, region_id: str = "", pitch: float | None = None) -> list[Block]:
-    """Split vertically ordered lines of one flow region into blocks. ``pitch``: the leading of the area the
-    region was cut from, for a region of too few running lines to show its own."""
+def split_blocks(lines: list[Line], page: int, region_id: str = "", short_paragraphs: bool = False) -> list[Block]:
+    """Split vertically ordered lines of one flow region into blocks (see ``line_pitch`` for
+    ``short_paragraphs``)."""
     if not lines:
         return []
     h = median(ln.bbox.height for ln in lines)
     pitches = _pitches(lines)
-    typical = line_pitch(lines) if pitch is None else min(line_pitch(lines), pitch)
+    typical = line_pitch(lines, short_paragraphs)
     gaps = [_gap(a, b) for a, b in zip(lines, lines[1:])]
     right = max(ln.bbox.x1 for ln in lines)
     left = min(ln.bbox.x0 for ln in lines)
     width = max(right - left, 1.0)
 
+    marks = [_marker(ln.text) for ln in lines] + [""]
     blocks: list[list[Line]] = [[lines[0]]]
     for i, (cur, nxt) in enumerate(zip(lines, lines[1:])):
         size = max(cur.size, nxt.size, 1.0)
         brk = False
-        if pitches[i] > typical + 0.4 * min(h, size * 1.3) and gaps[i] > 0.25 * h:
+        if nxt.bbox.x0 > cur.bbox.x1 or nxt.bbox.x1 < cur.bbox.x0:
             brk = True
-        elif nxt.bbox.x0 > cur.bbox.x1 or nxt.bbox.x1 < cur.bbox.x0:
+        elif _continues_word(cur, nxt) and gaps[i] < WORD_GAP * h:
+            # a table cell spaces "Beantragte Zu-" / "schüsse:" by its neighbours (17/1104 p. 46); a protocol ToC
+            # entry turns from bold to regular inside "Staats-" / "vertragsentwürfe"
+            pass
+        elif pitches[i] > typical + 0.4 * min(h, size * 1.3) and gaps[i] > 0.25 * h:
             brk = True
-        elif _continues_word(cur, nxt):
-            pass  # a protocol ToC entry turns from bold to regular inside "Staats-" / "vertragsentwürfe"
         elif abs(cur.size - nxt.size) > (0.35 if _is_ocr(cur) or _is_ocr(nxt) else 0.15) * size:
             brk = True
         elif _all_bold(cur) != _all_bold(nxt) and (len(cur.text) < 120 or len(nxt.text) < 120):
@@ -117,7 +129,9 @@ def split_blocks(lines: list[Line], page: int, region_id: str = "", pitch: float
         else:
             short = cur.bbox.x1 < right - max(0.15 * width, 3 * size)
             ends = cur.text.rstrip().endswith(_END_PUNCT)
-            if starts_with_marker(nxt.text) and (ends or short or starts_with_marker(cur.text)):
+            # a list starts after a sentence, a short line or another item, or where its bullet repeats on the next
+            # line ("… für das erste Kind" / "- in A 7 bis A 10" / "- in A 11 bis A 13", 18/623 p. 20)
+            if marks[i + 1] and (ends or short or marks[i] or marks[i + 1] == marks[i + 2]):
                 brk = True
             elif short and ends and nxt.bbox.x0 > cur.bbox.x0 + 0.8 * size:
                 brk = True  # first-line indent after a short closing line
@@ -140,17 +154,16 @@ def split_blocks(lines: list[Line], page: int, region_id: str = "", pitch: float
     return out
 
 
-def fill_leaves(region: Region, page: int, pitch: float | None = None) -> None:
+def fill_leaves(region: Region, page: int, between_tables: bool = False) -> None:
     """Build blocks for every leaf of a region tree (consumes the leaf words)."""
-    if pitch is None and any(c.ruled for c in region.children):
-        # the rows of a table cut the text between them into leaves of a heading and an item or two, whose
-        # paragraph gaps would pass for the leading (17/1104 p. 36); the whole area's lines show it
-        pitch = line_pitch(build_lines([w for r in region.iter_regions() for w in r.words]))
+    # the rows of a table cut the text between them into leaves of a heading and an item or two, whose paragraph
+    # gaps would pass for the leading (17/1104 p. 36)
+    between_tables = between_tables or any(c.ruled for c in region.children)
     if region.kind is RegionKind.LEAF:
-        region.blocks = split_blocks(build_lines(region.words), page, region.id, pitch)
+        region.blocks = split_blocks(build_lines(region.words), page, region.id, between_tables)
         region.words = []
     for c in region.children:
-        fill_leaves(c, page, pitch)
+        fill_leaves(c, page, between_tables)
 
 
 _HEADING_PATTERNS = [

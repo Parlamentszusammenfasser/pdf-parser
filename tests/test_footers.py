@@ -69,6 +69,38 @@ def test_text_running_to_page_bottom_is_kept():
     assert "Zeile 49" in render(d, "txt")
 
 
+FULL_PAGE = [t for i in range(12) for t in paragraph(70, 60 + 54.5 * i, PROSE, 11)]
+FULL_PAGE_FOOT = 60 + 54.5 * 11 + 2 * 14.85 + 11 + 14  # 14 pt below the last paragraph: closer than a clear gap
+
+
+@pytest.mark.parametrize(
+    "last_line, others_at, footer",
+    [("Seite", FULL_PAGE_FOOT, True), ("Seite", 800, False), ("10 km", FULL_PAGE_FOOT, False)],
+    ids=["running-footer", "repeated-elsewhere", "map-scale"],
+)
+def test_footer_close_under_a_page_set_full(last_line, others_at, footer):
+    # 17/1104 p. 105: no clear gap sets the footer OCR reads as "Seite" apart from the body; only a footer where
+    # other pages print theirs is told from it, and no footnote (BY Staatsvertrag map scale)
+    # the full page comes first, before the pages whose footers mark the band
+    pages = [FULL_PAGE + [T(400, FULL_PAGE_FOOT, last_line, 8)]]
+    pages += [body() + [T(400, others_at, f, 8)] for f in ("Seite l vonl", "Seite 1")]
+    d = parse(make_pdf(pages), NO_OCR)
+    assert ((1, last_line) in footer_lines(d)) is footer
+    assert (last_line in d.text(pages=[1])) is not footer
+    assert not [b for b in d.pages[0].blocks if b.kind is BlockKind.FOOTNOTE]
+
+
+def test_text_close_under_pages_set_full_is_no_page_bottom():
+    # BY Tagesordnung: items end in "Im federführenden Ausschuss …" at many page bottoms, mostly close under the
+    # body; only text a gap sets apart counts as the bottom another page repeats
+    item = "Im federführenden Ausschuss für Bildung und Kultus waren Berichterstatter: {}"
+    pages = [body() + [T(70, 700, item.format("Oskar Atzinger"), 10)]]
+    # one paragraph shorter, so that the items stay above the band of running footers
+    pages += [FULL_PAGE[:-3] + [T(70, FULL_PAGE_FOOT - 54.5, item.format(n), 10)] for n in ("Eva Ott", "Tim Pargent")]
+    d = parse(make_pdf(pages), NO_OCR)
+    assert item.format("Oskar Atzinger") in d.text(pages=[1])
+
+
 def test_normal_body_paragraph_after_gap_is_kept():
     pdf = make_pdf(
         [

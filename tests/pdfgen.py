@@ -36,6 +36,15 @@ class Rule:
     y1: float
 
 
+@dataclass
+class Lines:
+    """Lines (x0, y0, x1, y1) drawn as one path object, y measured from the page top, placed through the CTM at
+    its first point: stroked, the way BW Haushalt tables draw a row's borders, or filled, as logos are."""
+
+    lines: list[tuple[float, float, float, float]]
+    stroke: bool = True
+
+
 def _escape(text: str) -> bytes:
     raw = text.encode("cp1252", errors="replace")
     out = bytearray()
@@ -49,11 +58,19 @@ def _escape(text: str) -> bytes:
     return bytes(out)
 
 
-def _content(items: list[T | Rule], height: float) -> bytes:
+def _content(items: list[T | Rule | Lines], height: float) -> bytes:
     ops = []
     for it in items:
         if isinstance(it, Rule):
             ops.append(f"{it.x0:.2f} {height - it.y1:.2f} {it.x1 - it.x0:.2f} {it.y1 - it.y0:.2f} re f".encode())
+            continue
+        if isinstance(it, Lines):
+            ox, oy = it.lines[0][0], height - it.lines[0][1]
+            path = " ".join(
+                f"{x0 - ox:.2f} {height - y0 - oy:.2f} m {x1 - ox:.2f} {height - y1 - oy:.2f} l"
+                for x0, y0, x1, y1 in it.lines
+            )
+            ops.append(f"q 1 0 0 1 {ox:.2f} {oy:.2f} cm {path} {'S' if it.stroke else 'f'} Q".encode())
             continue
         font = "/F2" if it.bold else "/F1"
         base_y = height - it.y - it.size * 0.8
@@ -73,7 +90,7 @@ def _content(items: list[T | Rule], height: float) -> bytes:
 
 
 def make_pdf(
-    pages: list[list[T | Rule]],
+    pages: list[list[T | Rule | Lines]],
     *,
     size: tuple[float, float] = A4,
     rotate: int = 0,

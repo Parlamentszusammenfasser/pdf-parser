@@ -257,17 +257,65 @@ class TestBlocks:
         blocks = split_blocks(lines, 1)
         assert len(blocks) == 2
 
-    def test_list_items_split(self):
-        lines = build_lines(
-            lines_block(70, 100, ["Einleitung zum Thema:", "1. Erster Punkt", "2. Zweiter Punkt", "a) Unterpunkt"])
-        )
-        blocks = split_blocks(lines, 1)
-        assert [b.kind for b in blocks] == [
-            BlockKind.PARAGRAPH,
-            BlockKind.LIST_ITEM,
-            BlockKind.LIST_ITEM,
-            BlockKind.LIST_ITEM,
+    def test_heading_under_a_table_stays_apart_from_its_paragraph(self):
+        # 17/1104 p. 50: under a table, date, signer and "Begründung" stand apart and outnumber the paragraph's lines
+        rows = [(100, "Stuttgart, 10. März 2021"), (126, "Die Ministerin"), (152, "Begründung")]
+        rows += [(178, "Mit dem Gesetz wird der Zuschuss"), (191, "an die Träger erhöht."), (231, "Anlage")]
+        lines = build_lines([w for y, text in rows for w in words_for(70, y, text)])
+        blocks = split_blocks(lines, 1, short_paragraphs=True)
+        assert [b.raw_text for b in blocks][2:4] == [
+            "Begründung",
+            "Mit dem Gesetz wird der Zuschuss\nan die Träger erhöht.",
         ]
+
+    @pytest.mark.parametrize(
+        "texts,kinds",
+        [
+            (["Einleitung zum Thema:", "1. Erster Punkt", "2. Zweiter Punkt", "a) Unterpunkt"], "PLLL"),
+            (
+                [
+                    "Der kinderbezogene Teil des Familienzuschlags erhöht sich für das erste Kind",
+                    "- in den Besoldungsgruppen A 7 bis A 10 um 56,82",
+                    "- in den Besoldungsgruppen A 11 bis A 13 um 28,41",
+                ],
+                "PLL",
+            ),
+            (
+                [
+                    "Der kinderbezogene Teil des Familienzuschlags erhöht sich für das erste Kind",
+                    "– wie im Ausschuss beschlossen – um weitere",
+                    "28,41 Euro im Monat.",
+                ],
+                "P",
+            ),
+            (
+                [
+                    "Der kinderbezogene Teil des Familienzuschlags erhöht sich für das erste Kind",
+                    "– wie im Ausschuss beschlossen – um 28,41 Euro in den Gruppen:",
+                    "1. A 7 bis A 10",
+                ],
+                "PL",
+            ),
+            (
+                [
+                    "Für die Erstattung der Kosten gilt das Verfahren nach",
+                    "§ 12 Absatz 3 des Landesverwaltungsgesetzes entsprechend,",
+                    "§ 13 bleibt unberührt.",
+                ],
+                "PL",
+            ),
+        ],
+        ids=[
+            "numbered",
+            "bullets-after-a-running-line",
+            "dash-inside-a-sentence",
+            "dash-before-a-numbered-item",
+            "sections-in-a-sentence",
+        ],
+    )
+    def test_list_items_split(self, texts, kinds):
+        blocks = split_blocks(build_lines(lines_block(70, 100, texts)), 1)
+        assert "".join(b.kind.name[0] for b in blocks) == kinds
 
     def test_wrapped_date_is_not_list_item(self):
         lines = build_lines(
@@ -305,6 +353,7 @@ class TestBlocks:
             ),
             (words_for(70, 100, "Information über Staats -", bold=True) + words_for(70, 113, "vertragsentwürfe"), 2),
             (words_for(70, 100, "Information über Staats-", bold=True) + words_for(70, 140, "vertragsentwürfe"), 2),
+            (words_for(70, 100, "Beantragte Zu-") + words_for(70, 124, "schüsse:"), 1),
             (words_for(300, 100, "Verwaltungs-") + words_for(70, 113, "aufgaben des Landes"), 2),
             (words_for(70, 100, "a) Vor-") + words_for(70, 113, "b) Nachname"), 2),
         ],
@@ -315,6 +364,7 @@ class TestBlocks:
             "speaker-label",
             "dash",
             "paragraph-gap",
+            "cell-spacing",
             "side-by-side",
             "list-markers",
         ],
