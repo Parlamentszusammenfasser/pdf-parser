@@ -26,14 +26,21 @@ _DATE_LIKE_RE = re.compile(
     r"^\d{1,3}\.\s?(Wahlperiode|Legislaturperiode|Sitzung|Plenum|Plenarsitzung|Jahrhundert|Lesung|Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|\d{1,2}\.)",
     re.I,
 )
+WORD_GAP = 1.5  # of a line height: the halves of a word broken over two lines lie closer than this
 _END_PUNCT = tuple(".:;!?")
 _HYPHENATED_END_RE = re.compile(rf"[a-zäöüß][{HYPHENS}]$")
 _LOWER_START_RE = re.compile(r"[a-zäöüß]")
 
 
-def starts_with_marker(text: str) -> bool:
+def _marker(text: str) -> str:
+    """The list marker a line starts with ("" if none)."""
     t = text.lstrip()
-    return bool(LIST_MARKER_RE.match(t)) and not _DATE_LIKE_RE.match(t)
+    m = LIST_MARKER_RE.match(t)
+    return m.group().strip() if m and not _DATE_LIKE_RE.match(t) else ""
+
+
+def starts_with_marker(text: str) -> bool:
+    return bool(_marker(text))
 
 
 def _all_bold(line: Line) -> bool:
@@ -99,16 +106,19 @@ def split_blocks(lines: list[Line], page: int, region_id: str = "", short_paragr
     left = min(ln.bbox.x0 for ln in lines)
     width = max(right - left, 1.0)
 
+    marks = [_marker(ln.text) for ln in lines] + [""]
     blocks: list[list[Line]] = [[lines[0]]]
     for i, (cur, nxt) in enumerate(zip(lines, lines[1:])):
         size = max(cur.size, nxt.size, 1.0)
         brk = False
-        if pitches[i] > typical + 0.4 * min(h, size * 1.3) and gaps[i] > 0.25 * h:
+        if nxt.bbox.x0 > cur.bbox.x1 or nxt.bbox.x1 < cur.bbox.x0:
             brk = True
-        elif nxt.bbox.x0 > cur.bbox.x1 or nxt.bbox.x1 < cur.bbox.x0:
+        elif _continues_word(cur, nxt) and gaps[i] < WORD_GAP * h:
+            # a table cell spaces "Beantragte Zu-" / "schüsse:" by its neighbours (17/1104 p. 46); a protocol ToC
+            # entry turns from bold to regular inside "Staats-" / "vertragsentwürfe"
+            pass
+        elif pitches[i] > typical + 0.4 * min(h, size * 1.3) and gaps[i] > 0.25 * h:
             brk = True
-        elif _continues_word(cur, nxt):
-            pass  # a protocol ToC entry turns from bold to regular inside "Staats-" / "vertragsentwürfe"
         elif abs(cur.size - nxt.size) > (0.35 if _is_ocr(cur) or _is_ocr(nxt) else 0.15) * size:
             brk = True
         elif _all_bold(cur) != _all_bold(nxt) and (len(cur.text) < 120 or len(nxt.text) < 120):
@@ -118,7 +128,9 @@ def split_blocks(lines: list[Line], page: int, region_id: str = "", short_paragr
         else:
             short = cur.bbox.x1 < right - max(0.15 * width, 3 * size)
             ends = cur.text.rstrip().endswith(_END_PUNCT)
-            if starts_with_marker(nxt.text) and (ends or short or starts_with_marker(cur.text)):
+            # a list starts after a sentence, a short line or another item, or where its bullet repeats on the next
+            # line ("… für das erste Kind" / "- in A 7 bis A 10" / "- in A 11 bis A 13", 18/623 p. 20)
+            if marks[i + 1] and (ends or short or marks[i] or marks[i + 1] == marks[i + 2]):
                 brk = True
             elif short and ends and nxt.bbox.x0 > cur.bbox.x0 + 0.8 * size:
                 brk = True  # first-line indent after a short closing line
