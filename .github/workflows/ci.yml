@@ -3,8 +3,8 @@ name: CI
 # Stage 1, in parallel: dependency audit, secret scan, CodeQL, workflow lint,
 #   and on PRs a Conventional-Commit title check (the squash commit becomes the
 #   release note).
-# Stage 2, after the audit: ruff, mypy, pytest on 3.12–3.14 with coverage, and
-#   a wheel build that is installed and smoke-tested.
+# Stage 2, after the audit: ruff, mypy, pytest on 3.12–3.14 with coverage,
+#   pytest on Windows, and a wheel build that is installed and smoke-tested.
 # Stage 3, main only: semantic release. Version bump commit, x.y.z tag, GitHub
 #   Release with wheel + sdist and a build-provenance attestation.
 #
@@ -168,6 +168,31 @@ jobs:
       - name: Run tests with coverage
         run: uv run pytest -rs --cov --cov-report=term-missing
 
+  # The parser is also developed and run on Windows, where paths, the default
+  # file encoding (cp1252) and how subprocesses start differ. Oldest and newest
+  # Python only. No tesseract or qpdf: those tests skip, so no coverage floor.
+  pytest-windows:
+    needs: dependency-audit
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.14']
+    name: pytest (windows, ${{ matrix.python }})
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    defaults:
+      run:
+        shell: bash  # "$UV_VERSION" as in the other jobs; the default here is PowerShell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pipx install "uv==$UV_VERSION"
+      - run: uv sync --locked
+      - name: Run tests
+        run: uv run pytest -rs
+
   # Proves the package builds and the wheel works outside the source tree.
   build:
     needs: dependency-audit
@@ -192,7 +217,7 @@ jobs:
   # No-op unless a feat/fix/perf (or breaking) commit landed since the last tag.
   # Configuration: [tool.semantic_release] in pyproject.toml.
   release:
-    needs: [dependency-audit, secrets-scan, codeql, workflow-lint, lint, pytest, build]
+    needs: [dependency-audit, secrets-scan, codeql, workflow-lint, lint, pytest, pytest-windows, build]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:

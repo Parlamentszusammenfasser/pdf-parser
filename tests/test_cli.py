@@ -1,9 +1,12 @@
+import io
 import json
+import sys
 from pathlib import Path
 
 import pytest
 
 from pazufa_pdf_parser.cli import EXIT_FAILED, EXIT_OK, EXIT_USAGE, main
+from pdfgen import T, make_pdf
 
 
 def write(tmp_path, name, data):
@@ -19,6 +22,22 @@ def test_single_file_to_stdout(tmp_path, letter_pdf, capsys):
     out = capsys.readouterr().out
     assert out.startswith("Verband der Testbetriebe")
     assert "Sehr geehrte Frau Muster," in out
+
+
+@pytest.mark.parametrize(
+    "make_stdout",
+    [lambda: io.TextIOWrapper(io.BytesIO(), encoding="cp1252"), io.StringIO],
+    ids=["cp1252-pipe", "replaced-stdout"],
+)
+def test_stdout_takes_text_outside_cp1252(tmp_path, monkeypatch, make_stdout):
+    # Windows encodes a redirected stdout as cp1252; the Czech half of a bilingual Staatsvertrag has "ě"
+    pdf = make_pdf([[T(70, 100, "SmlouvA mezi Bavorskem a Ceskou republikou")]], to_unicode={"A": "ě"})
+    out = make_stdout()
+    monkeypatch.setattr(sys, "stdout", out)
+    assert main([str(write(tmp_path, "vertrag.pdf", pdf)), "--ocr", "never", "-q"]) == EXIT_OK
+    out.flush()
+    written = out.getvalue() if isinstance(out, io.StringIO) else out.buffer.getvalue().decode("utf-8")
+    assert written.startswith("Smlouvě mezi")
 
 
 def test_explicit_extract_and_format(tmp_path, letter_pdf, capsys):
