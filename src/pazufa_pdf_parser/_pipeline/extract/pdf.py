@@ -339,23 +339,18 @@ def _stroked(obj: pdfium.PdfObject) -> bool:
 
 
 def _path_lines(obj: pdfium.PdfObject) -> list[tuple[tuple[float, float], tuple[float, float]]]:
-    """The straight lines of a path, in its own space (curves are no rules)."""
+    """The straight lines of a path, in its own space (curves are no rules); pdfium reports a closepath as a line
+    back to the start."""
     lines = []
-    start = prev = (0.0, 0.0)
+    prev = (0.0, 0.0)
     x, y = ctypes.c_float(), ctypes.c_float()
     for i in range(R.FPDFPath_CountSegments(obj.raw)):
         seg = R.FPDFPath_GetPathSegment(obj.raw, i)
         R.FPDFPathSegment_GetPoint(seg, ctypes.byref(x), ctypes.byref(y))
         point = (x.value, y.value)
-        kind = R.FPDFPathSegment_GetType(seg)
-        if kind == R.FPDF_SEGMENT_MOVETO:
-            start = point
-        elif kind == R.FPDF_SEGMENT_LINETO:
+        if R.FPDFPathSegment_GetType(seg) == R.FPDF_SEGMENT_LINETO:
             lines.append((prev, point))
         prev = point
-        if R.FPDFPathSegment_GetClose(seg):
-            lines.append((point, start))
-            prev = start
     return lines
 
 
