@@ -133,7 +133,9 @@ def analyze_layout(pages: list[Page], options: ParseOptions, doc: Document) -> N
                 continue
             keep: list[Block] = []
             for b in region.blocks:
-                if any(w.confidence is not None for ln in b.lines for w in ln.words) and is_ocr_noise(b):
+                ocr = any(w.confidence is not None for ln in b.lines for w in ln.words)
+                # a table cell keeps a poor read (17/1104 amounts at confidence ~30); sanitize drops a "|" border read
+                if ocr and not region.ruled and is_ocr_noise(b):
                     b.kind = BlockKind.NOISE
                     page.extras.append(b)
                 else:

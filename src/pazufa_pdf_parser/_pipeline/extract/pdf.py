@@ -294,31 +294,78 @@ def image_coverage(page: pdfium.PdfPage) -> float:
 
 
 MAX_RULE_WIDTH = 2.0  # pt; table borders and underlines are hairlines, shaded cells and frames are wider
+MAX_LEAN = 0.1  # pt; a border drawn as a line runs straight across or down the page
 
 
 def page_rules(page: pdfium.PdfPage) -> list[BBox]:
-    """Horizontal and vertical ruling lines in view space, as Word draws table borders: one thin path each.
+    """Horizontal and vertical ruling lines in view space: one thin path each, as Word draws table borders, or
+    the lines of a stroked path, as BW Haushalt tables (17/1104) draw the borders of a row.
 
     Must be called with ``PDFIUM_LOCK`` held (or from a single thread).
     """
-    # shortcut: a grid drawn as one path, or as stroked cell rectangles, is missed; read path segments then
+    # shortcut: a grid of thin rectangles filled as one path is missed (none seen yet); split it into subpaths then
     affine = page_affine(page)
     try:
-        boxes = [affine.box(*_page_bounds(obj)) for obj in page.get_objects(filter=[R.FPDF_PAGEOBJ_PATH])]
+        boxes = [affine.box(*b) for obj in page.get_objects(filter=[R.FPDF_PAGEOBJ_PATH]) for b in _path_boxes(obj)]
     except Exception:  # damaged content stream: segment by whitespace alone
         return []
-    return [b for b in boxes if min(b.width, b.height) <= MAX_RULE_WIDTH < max(b.width, b.height)]
+    return [b for b in boxes if _is_rule(b)]
 
 
-def _page_bounds(obj: pdfium.PdfObject) -> tuple[float, float, float, float]:
-    """An object's bounds in page space. Stamping tools and LaTeX's pdfpages place a whole page as a form
-    XObject, whose objects report their bounds in the form's own space."""
+def _is_rule(b: BBox) -> bool:
+    return min(b.width, b.height) <= MAX_RULE_WIDTH < max(b.width, b.height)
+
+
+Rect = tuple[float, float, float, float]
+
+
+def _path_boxes(obj: pdfium.PdfObject) -> list[Rect]:
+    """A path's bounds in page space, or those of each line it strokes thin and upright. A filled path draws areas
+    (shading, logos, outlined glyphs), so only its bounds can be a rule."""
     bounds = obj.get_bounds()
+    m = obj.get_matrix()
+    if not _is_rule(BBox(*bounds)) and _thin_stroke(obj, m) and (lines := _upright_lines(obj, m)) is not None:
+        return [_in_page(obj, r) for r in lines]
+    return [_in_page(obj, bounds)]
+
+
+def _thin_stroke(obj: pdfium.PdfObject, m: pdfium.PdfMatrix) -> bool:
+    """Stroked as a hairline: a 6 pt bar stroked as a line is a band, not a border."""
+    fill, stroke, width = ctypes.c_int(), ctypes.c_int(), ctypes.c_float()
+    R.FPDFPath_GetDrawMode(obj.raw, ctypes.byref(fill), ctypes.byref(stroke))
+    R.FPDFPageObj_GetStrokeWidth(obj.raw, ctypes.byref(width))
+    # pdfium reports the width before the CTM; Ghostscript scales the page by 0.1 and strokes "5 w" hairlines
+    return bool(stroke.value) and width.value * math.sqrt(abs(m.a * m.d - m.b * m.c)) <= MAX_RULE_WIDTH
+
+
+def _upright_lines(obj: pdfium.PdfObject, m: pdfium.PdfMatrix) -> list[Rect] | None:
+    """The straight lines of a path (curves are no rules) in its container's space, or None at the first that leans:
+    a map outline or a chart curve strokes thousands of short lines and no border. pdfium reports a closepath as a
+    line back to the start."""
+    lines: list[Rect] = []
+    prev = (0.0, 0.0)
+    x, y = ctypes.c_float(), ctypes.c_float()
+    for i in range(R.FPDFPath_CountSegments(obj.raw)):
+        seg = R.FPDFPath_GetPathSegment(obj.raw, i)
+        R.FPDFPathSegment_GetPoint(seg, ctypes.byref(x), ctypes.byref(y))
+        point = m.on_point(x.value, y.value)
+        if R.FPDFPathSegment_GetType(seg) == R.FPDF_SEGMENT_LINETO:
+            (x0, y0), (x1, y1) = prev, point
+            if min(abs(x1 - x0), abs(y1 - y0)) > MAX_LEAN:
+                return None
+            lines.append((min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)))
+        prev = point
+    return lines
+
+
+def _in_page(obj: pdfium.PdfObject, rect: Rect) -> Rect:
+    """A rectangle in the space of the object's container, in page space. Stamping tools and LaTeX's pdfpages
+    place a whole page as a form XObject, whose objects report their bounds in the form's own space."""
     form = obj.container
     while form is not None:
-        bounds = form.get_matrix().on_rect(*bounds)
+        rect = form.get_matrix().on_rect(*rect)
         form = form.container
-    return bounds
+    return rect
 
 
 def page_has_vector_glyphs(page: pdfium.PdfPage) -> int:
