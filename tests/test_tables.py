@@ -17,11 +17,11 @@ def grid(xs, ys, w=0.5):
     return [Rule(xs[0], y, xs[-1], y + w) for y in ys] + [Rule(x, ys[0], x + w, ys[-1]) for x in xs]
 
 
-def stroked_rows(xs, ys, stroke=True):
+def stroked_rows(xs, ys, **paint):
     # BW Haushalt tables (17/1104) stroke the borders of each row as one path: its top and its column borders
     rows = [[(xs[0], y0, xs[-1], y0), *[(x, y0, x, y1) for x in xs]] for y0, y1 in zip(ys, ys[1:])]
     rows[-1].append((xs[0], ys[-1], xs[-1], ys[-1]))
-    return [Lines(r, stroke) for r in rows]
+    return [Lines(r, **paint) for r in rows]
 
 
 def texts(items):
@@ -67,9 +67,10 @@ MAP_OUTLINE = Lines([(*a, *b) for a, b in zip(ZIGZAG, ZIGZAG[1:])])
         (grid(XS, ROW_YS), {"rotate": 90}),
         (grid(XS, ROW_YS), {"form": (0.9, 0, 0, 0.9, 20, 40)}),
         (stroked_rows(XS, ROW_YS), {}),
+        (stroked_rows(XS, ROW_YS, width=5, scale=0.1), {}),
         ([*stroked_rows(XS, ROW_YS), MAP_OUTLINE], {}),
     ],
-    ids=["upright", "rotated", "form-xobject", "stroked-rows", "stroked-rows-above-a-map"],
+    ids=["upright", "rotated", "form-xobject", "stroked-rows", "stroked-rows-ghostscript", "stroked-rows-above-a-map"],
 )
 def test_table_read_row_by_row_each_cell_whole(borders, placed):
     # a row of one-line cells stays one line, and rows never join as one paragraph ("12" / "für Kreise")
@@ -136,8 +137,10 @@ BETWEEN_2_AND_3 = (LINE_TOP[1] + 11 + LINE_TOP[2]) / 2
         ],
         # a filled path (a logo, outlined glyphs) draws areas, not lines
         stroked_rows([55, 200, 400], [LINE_TOP[0] - 3, BETWEEN_2_AND_3, LINE_TOP[3] + 14], stroke=False),
+        # a band stroked as a 6 pt line (a letterhead bar, shading) is no border
+        stroked_rows([55, 200, 400], [LINE_TOP[0] - 3, BETWEEN_2_AND_3, LINE_TOP[3] + 14], width=6),
     ],
-    ids=["frame", "underline", "table-beside", "table-below", "filled-path"],
+    ids=["frame", "underline", "table-beside", "table-below", "filled-path", "thick-stroke"],
 )
 def test_rules_that_are_no_row_border_keep_a_paragraph_whole(rules):
     assert " ".join(PROSE) in texts(paragraph(60, 100, PROSE) + rules)

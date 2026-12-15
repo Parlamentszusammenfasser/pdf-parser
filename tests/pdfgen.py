@@ -43,6 +43,8 @@ class Lines:
 
     lines: list[tuple[float, float, float, float]]
     stroke: bool = True
+    width: float = 1.0  # line width in the path's own space
+    scale: float = 1.0  # of the CTM; Ghostscript draws a page at 0.1 with line widths ten times larger
 
 
 def _escape(text: str) -> bytes:
@@ -65,12 +67,13 @@ def _content(items: list[T | Rule | Lines], height: float) -> bytes:
             ops.append(f"{it.x0:.2f} {height - it.y1:.2f} {it.x1 - it.x0:.2f} {it.y1 - it.y0:.2f} re f".encode())
             continue
         if isinstance(it, Lines):
-            ox, oy = it.lines[0][0], height - it.lines[0][1]
+            ox, oy, k = it.lines[0][0], height - it.lines[0][1], it.scale
             path = " ".join(
-                f"{x0 - ox:.2f} {height - y0 - oy:.2f} m {x1 - ox:.2f} {height - y1 - oy:.2f} l"
+                f"{(x0 - ox) / k:.2f} {(height - y0 - oy) / k:.2f} m {(x1 - ox) / k:.2f} {(height - y1 - oy) / k:.2f} l"
                 for x0, y0, x1, y1 in it.lines
             )
-            ops.append(f"q 1 0 0 1 {ox:.2f} {oy:.2f} cm {path} {'S' if it.stroke else 'f'} Q".encode())
+            paint = "S" if it.stroke else "f"
+            ops.append(f"q {k:g} 0 0 {k:g} {ox:.2f} {oy:.2f} cm {it.width:g} w {path} {paint} Q".encode())
             continue
         font = "/F2" if it.bold else "/F1"
         base_y = height - it.y - it.size * 0.8

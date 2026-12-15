@@ -320,36 +320,40 @@ Rect = tuple[float, float, float, float]
 
 
 def _path_boxes(obj: pdfium.PdfObject) -> list[Rect]:
-    """A path's bounds in page space, or those of each line it strokes upright. A filled path draws areas (shading,
-    logos, outlined glyphs), so only its bounds can be a rule."""
+    """A path's bounds in page space, or those of each line it strokes thin and upright. A filled path draws areas
+    (shading, logos, outlined glyphs), so only its bounds can be a rule."""
     bounds = obj.get_bounds()
-    if _is_rule(BBox(*bounds)) or not _stroked(obj):
-        return [_in_page(obj, bounds)]
     m = obj.get_matrix()
-    lines = [(m.on_point(*a), m.on_point(*b)) for a, b in _path_lines(obj)]
-    if any(min(abs(a[0] - b[0]), abs(a[1] - b[1])) > MAX_LEAN for a, b in lines):
-        return [_in_page(obj, bounds)]  # a map outline or a chart curve: thousands of short strokes, no borders
-    return [_in_page(obj, (min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]))) for a, b in lines]
+    if not _is_rule(BBox(*bounds)) and _thin_stroke(obj, m) and (lines := _upright_lines(obj, m)) is not None:
+        return [_in_page(obj, r) for r in lines]
+    return [_in_page(obj, bounds)]
 
 
-def _stroked(obj: pdfium.PdfObject) -> bool:
-    fill, stroke = ctypes.c_int(), ctypes.c_int()
+def _thin_stroke(obj: pdfium.PdfObject, m: pdfium.PdfMatrix) -> bool:
+    """Stroked as a hairline: a 6 pt bar stroked as a line is a band, not a border."""
+    fill, stroke, width = ctypes.c_int(), ctypes.c_int(), ctypes.c_float()
     R.FPDFPath_GetDrawMode(obj.raw, ctypes.byref(fill), ctypes.byref(stroke))
-    return bool(stroke.value)
+    R.FPDFPageObj_GetStrokeWidth(obj.raw, ctypes.byref(width))
+    # pdfium reports the width before the CTM; Ghostscript scales the page by 0.1 and strokes "5 w" hairlines
+    return bool(stroke.value) and width.value * math.sqrt(abs(m.a * m.d - m.b * m.c)) <= MAX_RULE_WIDTH
 
 
-def _path_lines(obj: pdfium.PdfObject) -> list[tuple[tuple[float, float], tuple[float, float]]]:
-    """The straight lines of a path, in its own space (curves are no rules); pdfium reports a closepath as a line
-    back to the start."""
-    lines = []
+def _upright_lines(obj: pdfium.PdfObject, m: pdfium.PdfMatrix) -> list[Rect] | None:
+    """The straight lines of a path (curves are no rules) in its container's space, or None at the first that leans:
+    a map outline or a chart curve strokes thousands of short lines and no border. pdfium reports a closepath as a
+    line back to the start."""
+    lines: list[Rect] = []
     prev = (0.0, 0.0)
     x, y = ctypes.c_float(), ctypes.c_float()
     for i in range(R.FPDFPath_CountSegments(obj.raw)):
         seg = R.FPDFPath_GetPathSegment(obj.raw, i)
         R.FPDFPathSegment_GetPoint(seg, ctypes.byref(x), ctypes.byref(y))
-        point = (x.value, y.value)
+        point = m.on_point(x.value, y.value)
         if R.FPDFPathSegment_GetType(seg) == R.FPDF_SEGMENT_LINETO:
-            lines.append((prev, point))
+            (x0, y0), (x1, y1) = prev, point
+            if min(abs(x1 - x0), abs(y1 - y0)) > MAX_LEAN:
+                return None
+            lines.append((min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)))
         prev = point
     return lines
 
