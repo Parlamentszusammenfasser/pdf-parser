@@ -35,6 +35,7 @@ from .furniture import is_page_number
 ZONE_TOP = 0.72  # a footer zone must start below this fraction of the page height
 THRESHOLD = 2.5
 NUMBERED_ZONE_BONUS = 1.0  # the page number marks the zone as the page footer
+SMALL_PRINT = 0.88  # of the body size: footers are set clearly smaller than the body text
 
 _LEXICON = [
     re.compile(p, re.I)
@@ -77,7 +78,7 @@ def _bottom_zone(page: Page, sep: float, min_gap: float, skip: set[int]) -> _Zon
     widest = None
     for b in reversed(blocks[:-1]):
         if top < page.height * ZONE_TOP:
-            return widest  # the zone would be too large to be a footer
+            break  # the zone would be too large to be a footer
         g = top - b.bbox.y1
         if g >= sep:
             return _Zone(zone, g)
@@ -85,7 +86,7 @@ def _bottom_zone(page: Page, sep: float, min_gap: float, skip: set[int]) -> _Zon
             widest = _Zone(list(zone), g, clear=False)
         zone.append(b)
         top = min(top, b.bbox.y0)
-    return None  # body runs down to the bottom
+    return widest if top < page.height * ZONE_TOP else None  # else the page holds nothing above its bottom
 
 
 def lexicon_hits(text: str) -> int:
@@ -126,7 +127,7 @@ def _has_letters(cells: list[str]) -> bool:
 def footer_score(block: Block, body_size: float, gap: float, repeated: bool, numbered_zone: bool = False) -> float:
     text = block.raw_text
     score = NUMBERED_ZONE_BONUS if numbered_zone else 0.0
-    if block.size and block.size < 0.88 * body_size:
+    if _small(block, body_size):
         score += 2.0
     hits = lexicon_hits(text)
     score += min(1.5, 0.75 * hits)
@@ -141,6 +142,10 @@ def footer_score(block: Block, body_size: float, gap: float, repeated: bool, num
     if _CONTINUATION_RE.match(text):
         score -= 2.0  # continues a sentence
     return score
+
+
+def _small(block: Block, body_size: float) -> bool:
+    return bool(block.size) and block.size < SMALL_PRINT * body_size
 
 
 def is_footnote(block: Block, body_size: float) -> bool:
@@ -183,10 +188,9 @@ def refine_footers(doc: Document) -> int:
         table = page.block_ids(lambda r: r.ruled)  # a small table closing the page (17/1104 p. 36) is no footer
         footers = _zone_footers(z, page.number, body_size, others)
         if not z.clear:
-            # without a gap, only a footer where other pages print theirs is told from the body: a BY Tagesordnung
-            # repeats "Im federführenden Ausschuss …" at every page bottom
+            # without a gap, only small print where other pages print their footers is told from the body text
             rows = [f.bbox for o in doc.pages if o is not page for f in o.furniture if f.kind is BlockKind.FOOTER]
-            footers = [b for b in footers if any(r.y0 < b.bbox.y1 and b.bbox.y0 < r.y1 for r in rows)]
+            footers = [b for b in footers if _small(b, body_size) and any(b.bbox.y_overlap(r) for r in rows)]
         for b in footers:
             if id(b) not in table and page.layout is not None and _detach(page.layout, b):
                 b.kind = BlockKind.FOOTER

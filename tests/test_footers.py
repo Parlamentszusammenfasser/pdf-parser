@@ -60,30 +60,38 @@ def test_varying_logo_text_is_detected_by_tolerant_repetition():
     assert "DAS" not in render(d, "txt")
 
 
+SPEECH = [f"Zeile {i} eines langen Redebeitrags, der bis an den Blattrand reicht und weitergeht." for i in range(50)]
+
+
 def test_text_running_to_page_bottom_is_kept():
-    lines = [
-        f"Zeile {i} eines langen Redebeitrags, der bis an den Seitenrand reicht und weitergeht." for i in range(50)
-    ]
-    d = parse(make_pdf([paragraph(70, 60, lines, 11, 1.3)]), NO_OCR)
+    d = parse(make_pdf([paragraph(70, 60, SPEECH, 11, 1.3)]), NO_OCR)
     assert footer_lines(d) == []
     assert "Zeile 49" in render(d, "txt")
 
 
 FULL_PAGE = [t for i in range(12) for t in paragraph(70, 60 + 54.5 * i, PROSE, 11)]
 FULL_PAGE_FOOT = 60 + 54.5 * 11 + 2 * 14.85 + 11 + 14  # 14 pt below the last paragraph: closer than a clear gap
+ONE_PARAGRAPH_PAGE = paragraph(70, 66, SPEECH[:43], 11)  # ends as close above the footer
 
 
 @pytest.mark.parametrize(
-    "last_line, others_at, footer",
-    [("Seite", FULL_PAGE_FOOT, True), ("Seite", 800, False), ("10 km", FULL_PAGE_FOOT, False)],
-    ids=["running-footer", "repeated-elsewhere", "map-scale"],
+    "full_page, last_line, size, others_at, footer",
+    [
+        (FULL_PAGE, "Seite", 8, FULL_PAGE_FOOT, True),
+        (ONE_PARAGRAPH_PAGE, "Seite", 8, FULL_PAGE_FOOT, True),
+        (FULL_PAGE, "Seite", 8, 800, False),
+        (FULL_PAGE, "10 km", 8, FULL_PAGE_FOOT, False),
+        # body text in the band: the figures look like a logo, "1201" like the "1104" of other pages' footers
+        (FULL_PAGE, "Kap. 1201: (+1,0) / (-2,5)", 11, FULL_PAGE_FOOT, False),
+    ],
+    ids=["running-footer", "under-one-paragraph", "repeated-elsewhere", "map-scale", "body-line"],
 )
-def test_footer_close_under_a_page_set_full(last_line, others_at, footer):
-    # 17/1104 p. 105: no clear gap sets the footer OCR reads as "Seite" apart from the body; only a footer where
-    # other pages print theirs is told from it, and no footnote (BY Staatsvertrag map scale)
+def test_footer_close_under_a_page_set_full(full_page, last_line, size, others_at, footer):
+    # 17/1104 p. 105: no clear gap sets the footer OCR reads as "Seite" apart from the body; only small print where
+    # other pages print their footers is told from it, and no footnote (BY Staatsvertrag map scale)
     # the full page comes first, before the pages whose footers mark the band
-    pages = [FULL_PAGE + [T(400, FULL_PAGE_FOOT, last_line, 8)]]
-    pages += [body() + [T(400, others_at, f, 8)] for f in ("Seite l vonl", "Seite 1")]
+    pages = [full_page + [T(400, FULL_PAGE_FOOT, last_line, size)]]
+    pages += [body() + [T(400, others_at, f, 8)] for f in ("Seite l vonl", "Drucksache 17/1104 · Seite 1")]
     d = parse(make_pdf(pages), NO_OCR)
     assert ((1, last_line) in footer_lines(d)) is footer
     assert (last_line in d.text(pages=[1])) is not footer
