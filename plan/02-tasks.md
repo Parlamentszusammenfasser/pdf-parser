@@ -56,7 +56,9 @@
      rules inside form XObjects count; pages of >3000 hairlines skip tables. Second review: a stroked grid path
      counts line by line; OCR table cells keep low-confidence amounts; a page set full finds its footer where
      other pages print theirs; hyphenated words in cells stay whole; a repeated bullet starts a list; a heading
-     under a table stays apart from its paragraph; a map outline's strokes are no table borders.
+     under a table stays apart from its paragraph; a map outline's strokes are no table borders. Third review: a
+     band stroked thick is no border; on a page set full only small print is a footer, also under one paragraph;
+     only one-line items start a list by repeating their bullet.
 [x] T32 sideways pages (#47): on a page turned upright, lines upright on the paper beyond the body are header,
      footer or page number (BW Drs. 18/623 pp. 64–65, BY GVBl pp. 193–195 now get their printed page)
 [-] T16 type-aware `letter_footer` step after classify: dropped, classification and fields removed (#14)
