@@ -33,7 +33,7 @@ permissions:
   contents: read
 
 env:
-  UV_VERSION: '0.13.6'
+  UV_VERSION: '0.13.10'
 
 jobs:
   # Scan uv.lock for packages with known advisories before anything is
@@ -61,7 +61,7 @@ jobs:
       - name: Upload results to Security tab
         if: always()
         continue-on-error: true  # non-fatal on repos without code scanning enabled
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: trivy-results.sarif
 
@@ -75,10 +75,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: TruffleHog
-        uses: trufflesecurity/trufflehog@31ce31ee1abbcc7dc8eee5764c17121c3044c8b2 # v3.99.7
+        uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
         with:
           # the action pulls the image itself and defaults to :latest
-          version: 3.99.7@sha256:0d003fc3abc4e1565eca8462b992001314de51451e96e3c44de80d116794d5d1
+          version: 3.100.1@sha256:9c7a8325d43a4af2960d3f21d61a08981d8a1bf0542e007efa2e47097e386452
           extra_args: --results=verified,unknown
 
   codeql:
@@ -90,11 +90,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: python, actions
           queries: security-extended
-      - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
 
   # Audits the workflows themselves: injection, unpinned actions, credentials.
   workflow-lint:
@@ -104,7 +104,7 @@ jobs:
         with:
           persist-credentials: false
       - run: pipx install "uv==$UV_VERSION"
-      - run: uvx zizmor==1.31.1 --format=github .github/workflows
+      - run: uvx zizmor==1.33.1 --format=github .github/workflows
 
   pr-title:
     if: github.event_name == 'pull_request'
@@ -245,7 +245,7 @@ jobs:
         id: release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: uvx --from python-semantic-release==10.5.3 semantic-release version --no-changelog
+        run: uvx --from python-semantic-release==10.7.0 semantic-release version --no-changelog
 
       - name: Attest build provenance
         if: steps.release.outputs.released == 'true'
@@ -257,4 +257,4 @@ jobs:
         if: steps.release.outputs.released == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: uvx --from python-semantic-release==10.5.3 semantic-release publish
+        run: uvx --from python-semantic-release==10.7.0 semantic-release publish
