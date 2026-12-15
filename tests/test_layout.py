@@ -298,9 +298,26 @@ class TestBlocks:
             ),
             (
                 [
-                    "Für die Erstattung der Kosten gilt das Verfahren nach",
+                    "Für die Erstattung der Kosten gilt das Verfahren nach den Vorschriften des",
                     "§ 12 Absatz 3 des Landesverwaltungsgesetzes entsprechend,",
                     "§ 13 bleibt unberührt.",
+                ],
+                "PL",
+            ),
+            # a sentence wrapped onto two lines that start alike runs to the margin, as no one-line item does
+            (
+                [
+                    "Der kinderbezogene Teil des Familienzuschlags erhöht sich für das erste Kind",
+                    "– wie im Ausschuss beschlossen – um weitere 28,41 Euro im Monat und für jedes",
+                    "– auch nach dem Stichtag geborene – weitere Kind um 12,50 Euro im Monat.",
+                ],
+                "PL",
+            ),
+            (
+                [
+                    "Für die Erstattung der Kosten gilt das Verfahren nach den Vorschriften des",
+                    "§ 12 Absatz 3 des Landesverwaltungsgesetzes, soweit nicht abweichend von",
+                    "§ 12 Absatz 4 eine andere Regelung getroffen ist.",
                 ],
                 "PL",
             ),
@@ -311,6 +328,8 @@ class TestBlocks:
             "dash-inside-a-sentence",
             "dash-before-a-numbered-item",
             "sections-in-a-sentence",
+            "dashes-in-a-sentence",
+            "same-section-in-a-sentence",
         ],
     )
     def test_list_items_split(self, texts, kinds):

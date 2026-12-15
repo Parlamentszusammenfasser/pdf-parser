@@ -127,11 +127,13 @@ def split_blocks(lines: list[Line], page: int, region_id: str = "", short_paragr
         elif run_in_label(nxt) and (not run_in_label(cur) or run_in_label(nxt) >= 2):
             brk = True  # "Präsidentin X:" / "Abg. Y (SPD):" speaker labels, bold run-in headings
         else:
-            short = cur.bbox.x1 < right - max(0.15 * width, 3 * size)
+            margin = right - max(0.15 * width, 3 * size)
+            short = cur.bbox.x1 < margin
             ends = cur.text.rstrip().endswith(_END_PUNCT)
-            # a list starts after a sentence, a short line or another item, or where its bullet repeats on the next
-            # line ("… für das erste Kind" / "- in A 7 bis A 10" / "- in A 11 bis A 13", 18/623 p. 20)
-            if marks[i + 1] and (ends or short or marks[i] or marks[i + 1] == marks[i + 2]):
+            # one-line items repeat their bullet (18/623 p. 20); a sentence wrapped onto a dash runs to the margin
+            repeats = marks[i + 1] == marks[i + 2] and nxt.bbox.x1 < margin
+            # a list starts after a sentence, a short line or another item
+            if marks[i + 1] and (ends or short or marks[i] or repeats):
                 brk = True
             elif short and ends and nxt.bbox.x0 > cur.bbox.x0 + 0.8 * size:
                 brk = True  # first-line indent after a short closing line
