@@ -110,6 +110,7 @@ class Word:
     confidence: float | None = None  # OCR confidence 0..100
     angle: int = 0  # text direction in degrees, 0 = upright
     garbage: int = 0  # characters the text layer could not map to text (broken font encoding)
+    invisible: bool = False  # drawn in render mode 3: a scan's searchable layer, or text hidden from readers
 
 
 @dataclass(slots=True)
@@ -227,6 +228,7 @@ class Page:
     layout: Region | None = None  # body layout tree
     printed_page: str | None = None  # set by the page_numbers step
     garbage_ratio: float = 0.0  # share of the text layer's characters that are unmapped or symbols
+    image_coverage: float = 0.0  # share of the page images cover
     needs_ocr: bool = False  # the text layer is unusable and OCR did not replace it
     ocr_reason: str = ""
     ocr_confidence: float | None = None

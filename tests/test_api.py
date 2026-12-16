@@ -110,7 +110,7 @@ def test_strict_consumer_type_checks(target, error):
 
 # documented on Issue.step and Issue.code; callers filter on them, e.g. "ocr_unavailable" to alert on scans
 # left without OCR
-ISSUE_STEPS = {"extract", "ocr", "layout", "garbled", "furniture", "page_numbers", "sanitize", "flow"}
+ISSUE_STEPS = {"extract", "ocr", "hidden", "layout", "garbled", "furniture", "page_numbers", "sanitize", "flow"}
 ISSUE_CODES = {
     "page_range_empty",
     "page_unloadable",
@@ -121,6 +121,7 @@ ISSUE_CODES = {
     "ocr_failed",
     "ocr_dpi_lowered",
     "ocr_rotated",
+    "hidden_text",
     "garbled_dropped",
     "step_failed",
 }
@@ -136,7 +137,7 @@ def test_issue_steps_and_codes_are_the_documented_ones():
     # a new code must be added to ISSUE_CODES and the README; each code is recorded in one place
     assert sorted(code for _, code in calls) == sorted(ISSUE_CODES)
     named = {step.strip('"') for step, _ in calls if step.startswith('"')}
-    assert named == {"extract", "ocr", "garbled"}  # the scan works; the rest are step names
+    assert named == {"extract", "ocr", "hidden", "garbled"}  # the scan works; the rest are step names
     assert set(Pipeline().names()) | named == ISSUE_STEPS
     readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
     assert all(f"`{c}`" in readme for c in ISSUE_CODES | ISSUE_STEPS)

@@ -81,10 +81,11 @@ def make_pdf(
     crop_box: tuple[float, float, float, float] | None = None,
     to_unicode: dict[str, str] | None = None,
     form: tuple[float, float, float, float, float, float] | None = None,
+    scan: bool = False,
 ) -> bytes:
     """``crop_box`` is in PDF space (bottom-left origin); ``to_unicode`` maps regular-font characters to
     the text a ToUnicode CMap reports for them (e.g. "A" -> an emoji); ``form`` draws each page as a form
-    XObject placed with this matrix, as stamping tools do."""
+    XObject placed with this matrix, as stamping tools do; ``scan`` lays a page-sized image under the text."""
     w, h = size
     objs: list[bytes] = []
 
@@ -110,10 +111,15 @@ def make_pdf(
         ) % (len(to_unicode), pairs)
         add(b"<< /Length %d >>\nstream\n" % len(cmap) + cmap + b"\nendstream")
     f2 = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
+    image = b"<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8"
+    im = add(image + b" /Length 1 >>\nstream\n\xf0\nendstream") if scan else 0
     kids = []
     for items in pages:
         stream = _content(items, h)
         res = f"/Font << /F1 {f1} 0 R /F2 {f2} 0 R >>"
+        if scan:
+            stream = b"q %g 0 0 %g 0 0 cm /Im0 Do Q\n" % (w, h) + stream
+            res += f" /XObject << /Im0 {im} 0 R >>"
         if form:
             xobj = b"<< /Type /XObject /Subtype /Form /BBox [0 0 %g %g] /Resources << %s >> /Length %d >>" % (
                 w,

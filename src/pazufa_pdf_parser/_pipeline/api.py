@@ -9,6 +9,7 @@ from .._document import PARSER_VERSION, Block, Metadata, Page, PdfDocument, Repo
 from .._options import ParseOptions
 from . import model
 from .pipeline import Pipeline
+from .sanitize import clean_chars
 from .source import Source
 
 
@@ -63,8 +64,8 @@ def build_document(doc: model.Document) -> PdfDocument:
     return PdfDocument(
         sha256=doc.sha256,
         metadata=Metadata(
-            title=info.get("Title"),
-            author=info.get("Author"),
+            title=clean_chars(info.get("Title", "")) or None,
+            author=clean_chars(info.get("Author", "")) or None,
             created=pdf_date(info.get("CreationDate")),
             modified=pdf_date(info.get("ModDate")),
             page_count=info["page_count"],

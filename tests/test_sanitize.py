@@ -35,6 +35,11 @@ from pazufa_pdf_parser._pipeline.sanitize import (
         (" Punkt", "• Punkt"),  # Symbol-font bullet from private use area
         ("Text(cid:12)mehr", "Textmehr"),
         ("Ctrl\x07char", "Ctrlchar"),
+        ("a⁦b⁩c؜d᠎e￹f\U0001d173g", "abcdefg"),  # bidi isolates, other format chars
+        ("Text\U000e0001\U000e0069\U000e0067\U000e006e", "Text"),  # tag characters spelling "ign"
+        ("Text\U000e0159\U000e0157\ufe0f", "Text"),  # variation selectors spelling bytes
+        ("Zeile zwei drei", "Zeile\nzwei\ndrei"),  # line and paragraph separators
+        ("Straße § 3 „Zitat“ – Ärger 😀", "Straße § 3 „Zitat“ – Ärger 😀"),
         ("Über", "Über"),  # NFC composition
     ],
 )

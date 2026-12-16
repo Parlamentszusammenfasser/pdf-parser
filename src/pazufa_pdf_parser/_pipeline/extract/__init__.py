@@ -14,10 +14,11 @@ from ..source import PDFIUM_LOCK, OpenedPdf
 from .ocr import OcrResult, ocr_image, resolve_languages
 from .pdf import extract_page_words, image_coverage, page_has_vector_glyphs, page_rules
 
-__all__ = ["extract_pages", "MAX_GARBAGE_RATIO"]
+__all__ = ["extract_pages", "MAX_GARBAGE_RATIO", "SCAN_COVERAGE"]
 
 MIN_TEXT_CHARS = 25  # a page with fewer letters and digits has no text layer to speak of
 MAX_GARBAGE_RATIO = 0.15  # above this share of unmapped characters a text layer, or a font on it, is garbled
+SCAN_COVERAGE = 0.4  # a page this much covered by images is a scan, or set around one
 
 
 @dataclass(slots=True)
@@ -43,7 +44,7 @@ def _text_layer(stats: dict, words: list[Word]) -> tuple[bool, bool, str]:
         if cover > 0.02 or stats.get("paths", 0) > 50:
             return True, False, "no usable text layer"
         return False, False, "blank page"
-    if cover > 0.4 and meaningful < 400:
+    if cover > SCAN_COVERAGE and meaningful < 400:
         return True, True, "large image with sparse text layer"
     return False, False, "text layer ok"
 
@@ -130,6 +131,7 @@ def _probe(opened: OpenedPdf, idx: int, options: ParseOptions, doc: Document) ->
             with contextlib.suppress(Exception):
                 pg.close()
     page.garbage_ratio = page.stats["garbage_ratio"]
+    page.image_coverage = page.stats["image_coverage"]
     page.needs_ocr, merge, reason = _text_layer(page.stats, page.words)
     want, merge, page.ocr_reason = _decide_ocr(options.ocr, page.needs_ocr, merge, reason)
     if not want:

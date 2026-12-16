@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import re
+import sys
 import unicodedata
 from collections import Counter
+from functools import cache
 
 from .model import Block, BlockKind, Line, Page, PageSource, RegionKind, TextSource, Word
 
@@ -22,8 +24,9 @@ LIGATURES = {
     "œ": "oe",
 }
 
-# characters that are pure artifacts in running text
-_DROP = dict.fromkeys(map(ord, "­​‌‍⁠﻿‎‏‪‫‬‭‮￼\x00"))
+# object replacement and NUL are pure artifacts
+_DROP = dict.fromkeys(map(ord, "\ufffc\x00"))
+_LINE_BREAKS = dict.fromkeys(map(ord, "\r\u2028\u2029"), "\n")  # old Mac line ends, Unicode line separators
 _SPACES = dict.fromkeys(map(ord, "              　"), " ")
 _BULLETS = dict.fromkeys(map(ord, "▪●■∙‣⁃◦○□➢►"), "•")
 
@@ -52,6 +55,15 @@ _POSTAL_LINE_RE = re.compile(r"^(D-?\s?)?\d{5}\s+[A-ZÄÖÜ][\wäöüß.\- ]{1,4
 HYPHENS = "-‐‑­"
 
 
+@cache
+def _invisible_chars() -> dict[int, None]:
+    """Format characters (Unicode category Cf: soft hyphens, zero-width and bidi controls, tag characters)
+    and variation selectors. Tag characters and variation selectors spell bytes no reader sees, which can
+    smuggle instructions to a language model."""
+    cf = [cp for cp in range(sys.maxunicode + 1) if unicodedata.category(chr(cp)) == "Cf"]
+    return dict.fromkeys([*cf, *range(0xFE00, 0xFE10), *range(0xE0100, 0xE01F0)])
+
+
 def clean_chars(text: str) -> str:
     """Normalise unicode and remove invisible / private-use artifacts. Keeps line breaks."""
     if not text:
@@ -60,11 +72,11 @@ def clean_chars(text: str) -> str:
     for k, v in LIGATURES.items():
         if k in text:
             text = text.replace(k, v)
-    text = text.translate(_BULLETS).translate(_DROP).translate(_SPACES)
+    text = text.translate(_BULLETS).translate(_DROP).translate(_invisible_chars()).translate(_SPACES)
     text = _CID_RE.sub("", text)
     text = _PUA_RE.sub("", text)
     text = _CTRL_RE.sub("", text)
-    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = text.replace("\r\n", "\n").translate(_LINE_BREAKS)
     return text
 
 

@@ -74,8 +74,8 @@ class Severity(StrEnum):
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Issue:
     severity: Severity
-    #: part of the parser that recorded it: "extract", "ocr", "layout", "garbled", "furniture", "page_numbers",
-    #: "sanitize" or "flow"; stable
+    #: part of the parser that recorded it: "extract", "ocr", "hidden", "layout", "garbled", "furniture",
+    #: "page_numbers", "sanitize" or "flow"; stable
     step: str
     #: what happened, e.g. "ocr_unavailable", "page_unloadable"; stable, one per message pattern
     code: str

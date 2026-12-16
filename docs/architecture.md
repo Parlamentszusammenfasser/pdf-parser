@@ -10,7 +10,7 @@ modify the `Document`.
 
 ```mermaid
 flowchart LR
-    extract --> layout --> garbled --> furniture --> page_numbers --> sanitize --> flow
+    extract --> hidden --> layout --> garbled --> furniture --> page_numbers --> sanitize --> flow
 ```
 
 A failure in `extract` or `layout` aborts; any other step's exception is
@@ -29,8 +29,13 @@ page is OCRed with tesseract (TSV output; the shared `Ocr` object caps how many
 run at once across all parses). Orientation
 detection only runs when the first pass looks bad.
 
+**Hidden** (`drop_hidden` in `_pipeline/layout/__init__.py`). Text-layer words no reader sees become
+`noise` before layout, so instructions planted for a language model stay out of the text: invisible
+ones (render mode 3) on a page with visible text that no image covers like a scan, and ones with a
+letter below 2 pt.
+
 **Layout** (`_pipeline/layout/`). Words become lines. Running headers, footers and page
-numbers are found by fuzzy repetition across pages (`furniture.py`); on a sideways page turned
+numbers are found by fuzzy repetition across the 40 nearest pages (`furniture.py`); on a sideways page turned
 upright, text upright on the paper beyond the body is its header, footer or page number. Each page
 is split by a recursive XY-cut (`segment.py`), which handles letter sidebars,
 multi-column text and two-column synopses without splitting tables or list
@@ -51,7 +56,8 @@ scored on small font, footer vocabulary (register court, bank, contact data),
 OCR noise, repetition and gap size. Numbered notes become `footnote` blocks
 that stay in the text.
 
-**Sanitize / flow** (`_pipeline/sanitize.py`, `_pipeline/flow.py`). Removes soft hyphens, private-use glyphs
+**Sanitize / flow** (`_pipeline/sanitize.py`, `_pipeline/flow.py`). Removes format characters
+(soft hyphens, zero-width, bidi and tag characters), variation selectors, private-use glyphs
 and OCR junk, collapses letter-spacing, de-hyphenates, then re-joins
 paragraphs across column breaks. Across a page break each page keeps its half
 and the first names the page it `continues_on`, so page citations stay right.
