@@ -386,7 +386,7 @@ wheels = [
 
 [[package]]
 name = "pazufa-pdf-parser"
-version = "0.10.3"
+version = "0.10.4"
 source = { editable = "." }
 dependencies = [
     { name = "pillow" },
