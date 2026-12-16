@@ -131,14 +131,18 @@ def _slash_number_kind(
     reads its own page of the parsed pages or another page counts the same total ("1/5", also across an
     unnumbered page); a running header when a neighbour repeats it ("Drucksache" / "17/273" stacked on every
     page); else body text: a wrapped "Drucksache 17/1076"."""
+    if _counts_page_of_total(number, pi, pages, cells):
+        return BlockKind.PAGE_NUMBER
+    return kind if any(number in cells[j] for j in _near(pi, pages)) else None
+
+
+def _counts_page_of_total(number: str, pi: int, pages: list[Page], cells: list[list[str]]) -> bool:
     n, total = number.split("/")
     # a one-page letter attached to a statement counts "1/1" in the middle of the document
     if number == "1/1" or (int(n), int(total)) == (pages[pi].number, len(pages)):
-        return BlockKind.PAGE_NUMBER
+        return True
     counted = [m.groups() for j, cs in enumerate(cells) if j != pi for c in cs if (m := _SLASH_NUMBER.match(c))]
-    if any(t == total and k != n for k, t in counted):
-        return BlockKind.PAGE_NUMBER
-    return kind if any(number in cells[j] for j in _near(pi, pages)) else None
+    return any(t == total and k != n for k, t in counted)
 
 
 def _repeats(key: str, others: list[list[str]], need: int) -> bool:
@@ -189,6 +193,7 @@ def _split_number_cells(pages: list[Page]) -> None:
     edges = [set(_edge_numbers(p)) for p in pages]
     # a year or document number the neighbour repeats counts no page; "1 / 2" and "2 / 2" share only their total
     known = [_unrepeated(own, i, pages) | _unrepeated(edges, i, pages) for i in range(len(pages))]
+    band_cells = [[_squeeze(ln.text.split("\t")[-1]) for band in _band_lines(p) for ln in band] for p in pages]
     for i, page in enumerate(pages):
         found = [
             (block, k, cells)
@@ -196,8 +201,10 @@ def _split_number_cells(pages: list[Page]) -> None:
             for k, ln in enumerate(block.lines)
             if _in_band(ln, page)
             and len(cells := split_cells(ln.words)) > 1
-            and (n := page_number_value(" ".join(w.text for w in cells[-1]))) is not None
+            and (n := page_number_value(text := " ".join(w.text for w in cells[-1]))) is not None
             and any(n + j - i in known[j] for j in _near(i, pages))
+            # "zu Drucksache<tab>19/4711" on printed page 19 counts no page of 4711
+            and (not _SLASH_NUMBER.match(cell := _squeeze(text)) or _counts_page_of_total(cell, i, pages, band_cells))
         ]
         for block, k, cells in found:
             number = make_line(cells[-1])

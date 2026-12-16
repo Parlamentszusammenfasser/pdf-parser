@@ -391,8 +391,18 @@ def _row(y, *cells):
             "Haushaltsjahr 2023",
             [None] * 3,
         ),
+        (
+            [
+                body(200)
+                + [T(280, 790, n, 9)]
+                + (_row(745, "Bericht des Ausschusses zu Drucksache", "19/4711") if n == "19" else [])
+                for n in ("18", "19", "20")
+            ],
+            "Drucksache 19/4711",
+            ["18", "19", "20"],
+        ),
     ],
-    ids=["table-row-mid-page", "year-beside-a-year-header"],
+    ids=["table-row-mid-page", "year-beside-a-year-header", "drucksache-beside-its-page-number"],
 )
 def test_number_cell_in_the_body_is_no_page_number(pages, row, printed):
     # the next page's number or a header year would continue the row's number
