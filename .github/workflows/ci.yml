@@ -3,7 +3,7 @@ name: CI
 # Stage 1, in parallel: dependency audit, secret scan, CodeQL, workflow lint,
 #   and on PRs a Conventional-Commit title check (the squash commit becomes the
 #   release note).
-# Stage 2, after the audit: ruff, mypy, pytest on 3.12–3.14 with coverage,
+# Stage 2, after the audit: ruff, mypy, pytest on 3.12–3.15 with coverage,
 #   pytest on Windows, and a wheel build that is installed and smoke-tested.
 # Stage 3, main only: semantic release. Version bump commit, x.y.z tag, GitHub
 #   Release with wheel + sdist and a build-provenance attestation.
@@ -146,7 +146,7 @@ jobs:
     strategy:
       fail-fast: false  # a failure on one version shouldn't hide the others
       matrix:
-        python: ['3.12', '3.13', '3.14']
+        python: ['3.12', '3.13', '3.14', '3.15']
     name: pytest (${{ matrix.python }})
     env:
       UV_PYTHON: ${{ matrix.python }}
@@ -177,7 +177,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ['3.12', '3.14']
+        python: ['3.12', '3.15']
     name: pytest (windows, ${{ matrix.python }})
     env:
       UV_PYTHON: ${{ matrix.python }}
