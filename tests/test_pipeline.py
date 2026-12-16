@@ -233,7 +233,7 @@ class TestRobustness:
     def test_max_ocr_pages(self, tmp_path, letter_pdf, pages, limit, mode, runs, severity):
         # pages=0 means the born-digital letter instead of a scan
         log = tmp_path / "runs"
-        engine = Ocr(dpi=72, detect_orientation=False, tesseract_cmd=fake_tesseract(tmp_path, log))
+        engine = Ocr(max_parallel=1, dpi=72, detect_orientation=False, tesseract_cmd=fake_tesseract(tmp_path, log))
         pdf = make_scanned_pdf([[T(70, 100, "Seite", 14)]] * pages, dpi=72) if pages else letter_pdf
         d = parse(pdf, ParseOptions(ocr=mode, ocr_engine=engine, max_ocr_pages=limit))
         assert (len(log.read_text().split()) if log.exists() else 0) == runs
