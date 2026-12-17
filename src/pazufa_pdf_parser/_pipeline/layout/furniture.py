@@ -80,7 +80,7 @@ def mark_page_of_total(pages: list[Page], page_count: int) -> None:
                 continue
             # a one-page letter attached to a statement counts "1/1" in the middle of the document
             own = total == 1 or (n, total) == (page.number, page_count)
-            # stops at the first other N on another page: only this page's own readings come before it
+            # linear: before a confirming N come at most N itself and this page's own other readings
             if own or any(k != n and ps != {i} for k, ps in by_n.items()):
                 page.page_of_total.add(cell)
 
