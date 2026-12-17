@@ -238,17 +238,16 @@ def test_scoring_helpers():
         (["40\t1"], False),
         (["Ausgegeben: 25.6.2021 1"], False),
         ([""], False),
-        (["poststelle@lfv.de\t1 / 2"], True),
         (["zu Drucksache\t1/4711"], False),
     ],
-    ids=["closing-cell", "lone", "other-page", "table", "number-row", "no-tab", "empty", "of-total", "drucksache"],
+    ids=["closing-cell", "lone", "other-page", "table", "number-row", "no-tab", "empty", "drucksache"],
 )
 def test_zone_page_number(lines, numbered):
     from pazufa_pdf_parser._pipeline.model import Block, Line, Page, Word
 
     words = [Word(t, BBox(70, 780 + 10 * i, 400, 790 + 10 * i), size=10) for i, t in enumerate(lines)]
     block = Block([Line([w], w.bbox, w.text) for w in words], BBox.enclosing(w.bbox for w in words), 1)
-    page = Page(number=1, width=595, height=842, page_of_total={"1/2"})  # as layout reads "1 / 2" with "2 / 2"
+    page = Page(number=1, width=595, height=842)
     assert (zone_page_number([block], page) is block) is numbered
 
 
@@ -474,13 +473,30 @@ def test_page_of_total_cell_beside_sideways_pages():
     assert "1/3" not in d.pages[1].text()
 
 
-@pytest.mark.parametrize("sep", [" von ", "/"])
-def test_page_of_total_confirmed_by_page_word(sep):
-    # a letter in the middle of a statement: "1 von 3", then "Seite 2 von 3", "Seite 3 von 3"
-    pages = [body(200)] + [body(200) + [T(280, 790, f"{'Seite ' if n > 1 else ''}{n}{sep}3", 9)] for n in (1, 2, 3)]
-    d = parse(make_pdf(pages), NO_OCR)
-    assert [p.printed_page for p in d.pages] == [None, "1", "2", "3"]
-    assert f"1{sep}3" not in d.pages[1].text()
+def _letter(sep):
+    """A letter in the middle of a statement: "1 von 3", then "Seite 2 von 3", "Seite 3 von 3"."""
+    return [body(200)] + [body(200) + _band(280, 790, f"{'Seite ' if n > 1 else ''}{n}{sep}3") for n in (1, 2, 3)]
+
+
+@pytest.mark.parametrize(
+    "pages,first_page,printed",
+    [
+        (_letter(" von "), 1, [None, "1", "2", "3"]),
+        (_letter("/"), 1, [None, "1", "2", "3"]),
+        # parsing the end of a longer PDF: the total is the PDF's, not the parsed pages'
+        ([body(200) + _band(280, 790, f"{n}/20") for n in range(1, 21)], 18, ["18", "19", "20"]),
+        # an excerpt of a longer document counts pages the PDF lacks
+        ([body(200) + _band(280, 790, f"{n}/12") for n in (4, 5, 6)], 1, [None] * 3),
+        # "9/5" counts no page, so it confirms no "2/5" either
+        ([body(200) + _band(280, 790, {3: "2/5", 4: "9/5"}.get(n, "")) for n in range(1, 6)], 1, [None] * 5),
+        # two table rows on one page confirm each other no more than a row confirms itself
+        ([body(200) + _band(280, 778, "1/5\n2/5" if n == 3 else "") for n in range(1, 6)], 1, [None] * 5),
+    ],
+    ids=["letter-von", "letter-slash", "range-of-a-longer-pdf", "excerpt", "implausible-reading", "same-page-rows"],
+)
+def test_page_of_total(pages, first_page, printed):
+    d = parse(make_pdf(pages), replace(NO_OCR, first_page=first_page))
+    assert [p.printed_page for p in d.pages] == printed
 
 
 @pytest.mark.parametrize(

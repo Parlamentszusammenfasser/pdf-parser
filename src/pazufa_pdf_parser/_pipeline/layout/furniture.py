@@ -50,7 +50,8 @@ def page_number_value(text: str) -> int | None:
 
 
 def counts_page(text: str, page: Page) -> bool:
-    """A page-number text that counts this page; "N/M" only when ``mark_page_of_total`` found it does."""
+    """A page-number text that counts this page; "N/M" only when ``mark_page_of_total`` found it does, so only
+    in the top or bottom band or a sideways page's margin."""
     return is_page_number(text) and (not _PAGE_OF_TOTAL.match(t := _squeeze(text)) or t in page.page_of_total)
 
 
@@ -58,20 +59,29 @@ def mark_page_of_total(pages: list[Page], page_count: int) -> None:
     """Set ``page_of_total`` from the last cell of each band line and the furniture found so far (a sideways
     page's margin). "17/1076" is as much Drucksache 17/1076 as page 17 of 1076: it counts a page when the
     PDF holds M pages and it is "1/1", reads its own PDF page, or another "N/M" or "Seite N/M" counts the same
-    total."""
+    total on another page.
+    shortcut: a date "03/24" on page 3 and "11/24" on page 11 of a 30-page PDF still count pages; check that
+    N advances with the PDF page once such a document turns up."""
     cells = [_band_cells(p) for p in pages]
-    readings = [[(c, int(m[1]), int(m[2])) for c in cs if (m := _PAGE_OF_TOTAL.match(c))] for cs in cells]
-    counted: dict[int, set[int]] = {}
-    for m in (m for cs in cells for c in cs if (m := _ANY_PAGE_OF_TOTAL.match(c))):
-        counted.setdefault(int(m[2]), set()).add(int(m[1]))
-    for page, rs in zip(pages, readings, strict=True):
-        page.page_of_total = {
-            cell
-            for cell, n, total in rs
+    counted: dict[int, dict[int, set[int]]] = {}  # total -> N -> indices of the pages reading N of it
+    for i, cs in enumerate(cells):
+        for r in filter(None, map(_ANY_PAGE_OF_TOTAL.match, cs)):
+            if 1 <= (n := int(r[1])) <= (total := int(r[2])) <= page_count:
+                counted.setdefault(total, {}).setdefault(n, set()).add(i)
+    for i, page in enumerate(pages):
+        page.page_of_total = set()
+        for cell in cells[i]:
+            if not (m := _PAGE_OF_TOTAL.match(cell)):
+                continue
+            n, total = int(m[1]), int(m[2])
+            by_n = counted.get(total, {})
+            if i not in by_n.get(n, set()):  # implausible
+                continue
             # a one-page letter attached to a statement counts "1/1" in the middle of the document
-            if 1 <= n <= total <= page_count
-            and (total == 1 or (n, total) == (page.number, page_count) or len(counted[total]) > 1)
-        }
+            own = total == 1 or (n, total) == (page.number, page_count)
+            # stops at the first other N on another page: only this page's own readings come before it
+            if own or any(k != n and ps != {i} for k, ps in by_n.items()):
+                page.page_of_total.add(cell)
 
 
 def _band_cells(page: Page) -> list[str]:
