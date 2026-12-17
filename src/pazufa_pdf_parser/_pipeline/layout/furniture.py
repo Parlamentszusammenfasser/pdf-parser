@@ -24,8 +24,9 @@ _PAGE_NUMBER_RES = [
     re.compile(rf"^{_ROMAN}$", re.I),
 ]
 _ROMAN_VALUES = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100}
-_PAGE_OF_TOTAL = re.compile(r"^(\d{1,4})(?:/|von|of)(\d{1,4})$", re.I)  # on squeezed text: "2/5", "2 von 5"
-# also "Seite2von5": a letter counts "1 von 3", then "Seite 2 von 3"
+# on squeezed text: "2/5" is also Drucksache 2/5, while "2 von 5" only ever counts pages
+_PAGE_OF_TOTAL = re.compile(r"^(\d{1,4})/(\d{1,4})$")
+# what confirms it, also "Seite2von5": a letter counts "1/3", then "Seite 2 von 3"
 _ANY_PAGE_OF_TOTAL = re.compile(rf"^(?:{_PAGE_WORD})?(\d{{1,4}})(?:/|von|of)(\d{{1,4}})\.?$", re.I)
 _PAGE_WORD_NUMBER = re.compile(rf"\b{_PAGE_WORD}\s*(\d{{1,4}})\b", re.I)  # "… | Seite 1 von 2" in a header
 # page 1 masthead ending in the document's own number: "Landtag von Baden-Württemberg<tab>Drucksache 17 / 273"

@@ -474,8 +474,8 @@ def test_page_of_total_cell_beside_sideways_pages():
 
 
 def _letter(sep):
-    """A letter in the middle of a statement: "1 von 3", then "Seite 2 von 3", "Seite 3 von 3"."""
-    return [body(200)] + [body(200) + _band(280, 790, f"{'Seite ' if n > 1 else ''}{n}{sep}3") for n in (1, 2, 3)]
+    """A letter in the middle of a statement: "1/3", then "Seite 2 von 3", "Seite 3 von 3"."""
+    return [body(200)] + [body(200) + _band(280, 790, f"Seite {n}{sep}3" if n > 1 else "1/3") for n in (1, 2, 3)]
 
 
 @pytest.mark.parametrize(
@@ -491,8 +491,18 @@ def _letter(sep):
         ([body(200) + _band(280, 790, {3: "2/5", 4: "9/5"}.get(n, "")) for n in range(1, 6)], 1, [None] * 5),
         # two table rows on one page confirm each other no more than a row confirms itself
         ([body(200) + _band(280, 778, "1/5\n2/5" if n == 3 else "") for n in range(1, 6)], 1, [None] * 5),
+        # a letter appended to a bundle, its unnumbered first page counted: "N von M" is never a Drucksache
+        ([body(200)] * 4 + [body(200) + _band(280, 790, "2 von 2")], 1, [None] * 4 + ["2"]),
     ],
-    ids=["letter-von", "letter-slash", "range-of-a-longer-pdf", "excerpt", "implausible-reading", "same-page-rows"],
+    ids=[
+        "letter-von",
+        "letter-slash",
+        "range-of-a-longer-pdf",
+        "excerpt",
+        "implausible-reading",
+        "same-page-rows",
+        "lone-von",
+    ],
 )
 def test_page_of_total(pages, first_page, printed):
     d = parse(make_pdf(pages), replace(NO_OCR, first_page=first_page))
