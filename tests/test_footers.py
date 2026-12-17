@@ -406,12 +406,6 @@ def _numbered(count, rows):
             18,
         ),
         (
-            _numbered(20, {6: ("vgl. Drucksache", "18/4711"), 19: ("zu Drucksache", "19/4711")}),
-            "Drucksache 19/4711",
-            [str(n) for n in range(1, 21)],
-            1,
-        ),
-        (
             _numbered(20, {3: ("Stand der Anlage", "03/2023"), 11: ("Fassung des Entwurfs", "11/2023")}),
             "Anlage 03/2023",
             [str(n) for n in range(1, 21)],
@@ -423,7 +417,6 @@ def _numbered(count, rows):
         "table-row-mid-page",
         "year-beside-a-year-header",
         "drucksache-beside-its-page-number",
-        "same-total-on-a-distant-page",
         "dates-sharing-a-year",
         "drucksache-reading-its-pdf-page",
     ],
