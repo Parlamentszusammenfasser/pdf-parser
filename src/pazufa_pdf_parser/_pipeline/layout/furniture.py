@@ -24,7 +24,7 @@ _PAGE_NUMBER_RES = [
     re.compile(rf"^{_ROMAN}$", re.I),
 ]
 _ROMAN_VALUES = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100}
-_SLASH_NUMBER = re.compile(r"^(\d{1,4})/(\d{1,4})$")
+_PAGE_OF_TOTAL = re.compile(r"^(\d{1,4})(?:/|von|of)(\d{1,4})$", re.I)  # on squeezed text: "2/5", "2 von 5"
 _PAGE_WORD_NUMBER = re.compile(rf"\b{_PAGE_WORD}\s*(\d{{1,4}})\b", re.I)  # "… | Seite 1 von 2" in a header
 # page 1 masthead ending in the document's own number: "Landtag von Baden-Württemberg<tab>Drucksache 17 / 273"
 _MASTHEAD = re.compile(r"(^|\t(\d{1,2}\.\d{1,2}\.\d{4} )?)(Drucksache|Plenarprotokoll) \d+ ?/ ?\d+$")
@@ -45,6 +45,40 @@ def page_number_value(text: str) -> int | None:
         return int(m.group())
     values = [_ROMAN_VALUES[c] for c in text.strip().lower()]
     return sum(-v if v < nxt else v for v, nxt in zip(values, [*values[1:], 0], strict=True))
+
+
+def counts_page(text: str, page: Page) -> bool:
+    """A page-number text that counts this page; "N/M" only when ``mark_page_of_total`` found it does."""
+    return is_page_number(text) and (not _PAGE_OF_TOTAL.match(t := _squeeze(text)) or t in page.page_of_total)
+
+
+def mark_page_of_total(pages: list[Page], page_count: int) -> None:
+    """Set ``page_of_total`` from the last cell of each band line and the furniture found so far (a sideways
+    page's margin). "17/1076" is as much Drucksache 17/1076 as page 17 of 1076: it counts a page when the
+    PDF holds M pages and it is "1/1", reads its own PDF page, or another "N/M" counts the same total."""
+    readings = [
+        [(cell, int(m[1]), int(m[2])) for cell in _band_cells(p) if (m := _PAGE_OF_TOTAL.match(cell))] for p in pages
+    ]
+    counted: dict[int, set[int]] = {}
+    for cell, n, total in (r for rs in readings for r in rs):
+        counted.setdefault(total, set()).add(n)
+    for page, rs in zip(pages, readings, strict=True):
+        page.page_of_total = {
+            cell
+            for cell, n, total in rs
+            # a one-page letter attached to a statement counts "1/1" in the middle of the document
+            if 1 <= n <= total <= page_count
+            and (total == 1 or (n, total) == (page.number, page_count) or len(counted[total]) > 1)
+        }
+
+
+def _band_cells(page: Page) -> list[str]:
+    lines = [ln for band in _band_lines(page) for ln in band] + [ln for b in page.furniture for ln in b.lines]
+    return [_last_cell(ln) for ln in lines]
+
+
+def _last_cell(line: Line) -> str:
+    return _squeeze(line.text.split("\t")[-1])
 
 
 def normalize_key(text: str) -> str:
@@ -86,13 +120,16 @@ def detect_furniture(pages: list[Page]) -> dict[tuple[int, int], BlockKind]:
     of the ``REPEAT_WINDOW`` nearest other pages. The first line of the first
     page is a header also without repetition when it is a Drucksache or
     Plenarprotokoll masthead, the first line of any page when it is a
-    Gesetzblatt running header. An "N/M" line follows ``_slash_number_kind``.
+    Gesetzblatt running header. An "N/M" line is a page number when
+    ``mark_page_of_total`` says so, a running header when a neighbour repeats
+    it ("Drucksache" / "17/273" stacked on every page), else body text: a
+    wrapped "Drucksache 17/1076".
     """
     result: dict[tuple[int, int], BlockKind] = {}
     bands = [_band_lines(p) for p in pages]
     keys = [[[normalize_key(ln.text) for ln in band] for band in page_bands] for page_bands in bands]
     # a page number may close a line: "poststelle@lfv.de<tab>1 / 2"
-    cells = [[[_squeeze(ln.text.split("\t")[-1]) for ln in p[which]] for p in bands] for which in (0, 1)]
+    cells = [[[_last_cell(ln) for ln in p[which]] for p in bands] for which in (0, 1)]
     need = max(1, round(REPEAT_SHARE * min(len(pages) - 1, REPEAT_WINDOW)))
     for pi, page in enumerate(pages):
         index = {id(ln): li for li, ln in enumerate(page.lines)}
@@ -100,8 +137,9 @@ def detect_furniture(pages: list[Page]) -> dict[tuple[int, int], BlockKind]:
             others = [keys[pj][which] for pj in _window(pi, len(pages)) if pj != pi]
             for ln, key in zip(bands[pi][which], keys[pi][which], strict=True):
                 li = index[id(ln)]
-                if _SLASH_NUMBER.match(text := _squeeze(ln.text)):
-                    found = _slash_number_kind(text, pi, pages, cells[which], kind)
+                if _PAGE_OF_TOTAL.match(text := _squeeze(ln.text)):
+                    repeated = any(text in cells[which][pj] for pj in _near(pi, pages))
+                    found = BlockKind.PAGE_NUMBER if text in page.page_of_total else kind if repeated else None
                 elif is_page_number(ln.text):
                     found = BlockKind.PAGE_NUMBER
                 elif li == which == 0 and _is_one_off_header(pi, ln.text):
@@ -122,27 +160,6 @@ def _window(pi: int, n: int) -> range:
 
 def _squeeze(text: str) -> str:
     return "".join(text.split())  # OCR reads "17/273" as "17/ 273" on some pages
-
-
-def _slash_number_kind(
-    number: str, pi: int, pages: list[Page], cells: list[list[str]], kind: BlockKind
-) -> BlockKind | None:
-    """A "17/1076" line is as much Drucksache 17/1076 as page 17 of 1076. A "2/5" line is a page number when it
-    reads its own page of the parsed pages or another page counts the same total ("1/5", also across an
-    unnumbered page); a running header when a neighbour repeats it ("Drucksache" / "17/273" stacked on every
-    page); else body text: a wrapped "Drucksache 17/1076"."""
-    if _counts_page_of_total(number, pi, pages, cells):
-        return BlockKind.PAGE_NUMBER
-    return kind if any(number in cells[j] for j in _near(pi, pages)) else None
-
-
-def _counts_page_of_total(number: str, pi: int, pages: list[Page], cells: list[list[str]]) -> bool:
-    n, total = number.split("/")
-    # a one-page letter attached to a statement counts "1/1" in the middle of the document
-    if number == "1/1" or (int(n), int(total)) == (pages[pi].number, len(pages)):
-        return True
-    counted = [m.groups() for j, cs in enumerate(cells) if j != pi for c in cs if (m := _SLASH_NUMBER.match(c))]
-    return any(t == total and k != n for k, t in counted)
 
 
 def _repeats(key: str, others: list[list[str]], need: int) -> bool:
@@ -193,7 +210,6 @@ def _split_number_cells(pages: list[Page]) -> None:
     edges = [set(_edge_numbers(p)) for p in pages]
     # a year or document number the neighbour repeats counts no page; "1 / 2" and "2 / 2" share only their total
     known = [_unrepeated(own, i, pages) | _unrepeated(edges, i, pages) for i in range(len(pages))]
-    band_cells = [[_squeeze(ln.text.split("\t")[-1]) for band in _band_lines(p) for ln in band] for p in pages]
     for i, page in enumerate(pages):
         found = [
             (block, k, cells)
@@ -202,9 +218,8 @@ def _split_number_cells(pages: list[Page]) -> None:
             if _in_band(ln, page)
             and len(cells := split_cells(ln.words)) > 1
             and (n := page_number_value(text := " ".join(w.text for w in cells[-1]))) is not None
+            and counts_page(text, page)
             and any(n + j - i in known[j] for j in _near(i, pages))
-            # "zu Drucksache<tab>19/4711" on printed page 19 counts no page of 4711
-            and (not _SLASH_NUMBER.match(cell := _squeeze(text)) or _counts_page_of_total(cell, i, pages, band_cells))
         ]
         for block, k, cells in found:
             number = make_line(cells[-1])

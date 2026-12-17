@@ -238,15 +238,18 @@ def test_scoring_helpers():
         (["40\t1"], False),
         (["Ausgegeben: 25.6.2021 1"], False),
         ([""], False),
+        (["poststelle@lfv.de\t1 / 2"], True),
+        (["zu Drucksache\t1/4711"], False),
     ],
-    ids=["closing-cell", "lone", "other-page", "table", "number-row", "no-tab", "empty"],
+    ids=["closing-cell", "lone", "other-page", "table", "number-row", "no-tab", "empty", "of-total", "drucksache"],
 )
 def test_zone_page_number(lines, numbered):
-    from pazufa_pdf_parser._pipeline.model import Block, Line, Word
+    from pazufa_pdf_parser._pipeline.model import Block, Line, Page, Word
 
     words = [Word(t, BBox(70, 780 + 10 * i, 400, 790 + 10 * i), size=10) for i, t in enumerate(lines)]
     block = Block([Line([w], w.bbox, w.text) for w in words], BBox.enclosing(w.bbox for w in words), 1)
-    assert (zone_page_number([block], 1) is block) is numbered
+    page = Page(number=1, width=595, height=842, page_of_total={"1/2"})  # as layout reads "1 / 2" with "2 / 2"
+    assert (zone_page_number([block], page) is block) is numbered
 
 
 def _pages(*furniture):
@@ -377,10 +380,15 @@ def _row(y, *cells):
     return [T(70 + 250 * c, y, cell, 11) for c, cell in enumerate(cells)]
 
 
+def _numbered(count, rows):
+    """``count`` pages with footers 1, 2, …; ``rows`` maps a page number to a (text, number) row in its bottom band."""
+    return [body(200) + [T(280, 790, str(n), 9)] + _row(745, *rows.get(n, ())) for n in range(1, count + 1)]
+
+
 @pytest.mark.parametrize(
-    "pages,row,printed",
+    "pages,row,printed,first_page",
     [
-        ([body(200) + _row(450, "Biberach", "1"), body(200) + [T(280, 790, "2", 9)]], "Biberach 1", [None, "2"]),
+        ([body(200) + _row(450, "Biberach", "1"), body(200) + [T(280, 790, "2", 9)]], "Biberach 1", [None, "2"], 1),
         (
             [
                 body(200)
@@ -390,23 +398,41 @@ def _row(y, *cells):
             ],
             "Haushaltsjahr 2023",
             [None] * 3,
+            1,
         ),
         (
-            [
-                body(200)
-                + [T(280, 790, n, 9)]
-                + (_row(745, "Bericht des Ausschusses zu Drucksache", "19/4711") if n == "19" else [])
-                for n in ("18", "19", "20")
-            ],
+            _numbered(20, {19: ("Bericht des Ausschusses zu Drucksache", "19/4711")}),
             "Drucksache 19/4711",
             ["18", "19", "20"],
+            18,
         ),
+        (
+            _numbered(20, {6: ("vgl. Drucksache", "18/4711"), 19: ("zu Drucksache", "19/4711")}),
+            "Drucksache 19/4711",
+            [str(n) for n in range(1, 21)],
+            1,
+        ),
+        (
+            _numbered(20, {3: ("Stand der Anlage", "03/2023"), 11: ("Fassung des Entwurfs", "11/2023")}),
+            "Anlage 03/2023",
+            [str(n) for n in range(1, 21)],
+            1,
+        ),
+        (_numbered(20, {19: ("Bericht", "19/3")}), "Bericht 19/3", ["18", "19", "20"], 18),
     ],
-    ids=["table-row-mid-page", "year-beside-a-year-header", "drucksache-beside-its-page-number"],
+    ids=[
+        "table-row-mid-page",
+        "year-beside-a-year-header",
+        "drucksache-beside-its-page-number",
+        "same-total-on-a-distant-page",
+        "dates-sharing-a-year",
+        "drucksache-reading-its-pdf-page",
+    ],
 )
-def test_number_cell_in_the_body_is_no_page_number(pages, row, printed):
-    # the next page's number or a header year would continue the row's number
-    d = parse(make_pdf(pages), NO_OCR)
+def test_number_cell_in_the_body_is_no_page_number(pages, row, printed, first_page):
+    # the next page's number or a header year would continue the row's number; an "N/M" counts no page of a total
+    # larger than the PDF (#49)
+    d = parse(make_pdf(pages), replace(NO_OCR, first_page=first_page))
     assert [p.printed_page for p in d.pages] == printed
     assert any(row in p.text() for p in d.pages)
 
@@ -437,6 +463,15 @@ def test_sideways_page_number_in_the_margin(angle):
     page = d.pages[0]
     assert page.furniture_text().splitlines() == ["Landtag von Baden-Württemberg Drucksache 18 / 623", "64"]
     assert all(b.bbox[2] < 100 or b.bbox[0] > 700 for b in page.blocks if b.kind.is_furniture)  # turned page's side
+
+
+def test_page_of_total_cell_beside_sideways_pages():
+    # the sideways pages' margin numbers "2/3" and "3/3" show that the cell "1/3" counts pages
+    pages = [body(200), body(200) + _band(280, 790, "poststelle@lfv.de\t1/3")]
+    pages += [_sideways_table([T(290, 800, n, 9)]) for n in ("2/3", "3/3")]
+    d = parse(make_pdf(pages), NO_OCR)
+    assert [p.printed_page for p in d.pages] == [None, "1", "2", "3"]
+    assert "1/3" not in d.pages[1].text()
 
 
 @pytest.mark.parametrize(

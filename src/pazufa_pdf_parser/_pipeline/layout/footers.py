@@ -30,7 +30,7 @@ import re
 from dataclasses import dataclass
 
 from ..model import Block, BlockKind, Document, Page, Region, RegionKind
-from .furniture import is_page_number
+from .furniture import counts_page
 
 ZONE_TOP = 0.72  # a footer zone must start below this fraction of the page height
 THRESHOLD = 2.5
@@ -103,21 +103,21 @@ def looks_like_logo(block: Block) -> bool:
     return alnum < 0.7 or (conf is not None and conf < 60)
 
 
-def zone_page_number(blocks: list[Block], page: int) -> Block | None:
+def zone_page_number(blocks: list[Block], page: Page) -> Block | None:
     """The block holding this page's number: alone, or closing a text line after a tab (BW Drucksachen
     close page 1's "Ausgegeben: …" footer row with it). Several numbered lines are a table."""
     rows = [(b, ln.text.split("\t")) for b in blocks for ln in b.lines]
-    numbered = [(b, cells) for b, cells in rows if _number(cells[-1]) is not None]
+    numbered = [(b, cells) for b, cells in rows if _number(cells[-1], page) is not None]
     if len(numbered) != 1:
         return None
     b, [*text, last] = numbered[0]
     lone = len(b.lines) == 1 and not text
-    return b if _number(last) == page and (lone or _has_letters(text)) else None
+    return b if _number(last, page) == page.number and (lone or _has_letters(text)) else None
 
 
-def _number(text: str) -> int | None:
+def _number(text: str, page: Page) -> int | None:
     m = re.search(r"\d+", text)
-    return int(m.group()) if m and is_page_number(text) else None
+    return int(m.group()) if m and counts_page(text, page) else None
 
 
 def _has_letters(cells: list[str]) -> bool:
@@ -186,7 +186,7 @@ def refine_footers(doc: Document) -> int:
         page = doc.pages[i]
         others = [other for j, other in bottom_tokens.items() if j != i and other]
         table = page.block_ids(lambda r: r.ruled)  # a small table closing the page (17/1104 p. 36) is no footer
-        footers = _zone_footers(z, page.number, body_size, others)
+        footers = _zone_footers(z, page, body_size, others)
         if not z.clear:
             # without a gap, only small print where other pages print their footers is told from the body text
             rows = [f.bbox for o in doc.pages if o is not page for f in o.furniture if f.kind is BlockKind.FOOTER]
@@ -200,7 +200,7 @@ def refine_footers(doc: Document) -> int:
     return moved
 
 
-def _zone_footers(z: _Zone, page: int, body_size: float, others: list[set[str]]) -> list[Block]:
+def _zone_footers(z: _Zone, page: Page, body_size: float, others: list[set[str]]) -> list[Block]:
     """The footer blocks of a bottom zone; marks its footnotes on the way."""
     numbered = zone_page_number(z.blocks, page)
     footers: list[Block] = []

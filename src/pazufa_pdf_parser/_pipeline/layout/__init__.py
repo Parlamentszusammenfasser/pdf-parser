@@ -9,7 +9,7 @@ from ..._options import ParseOptions
 from ..model import BBox, Block, BlockKind, Document, Line, Page, Region, RegionKind, TextSource, Word, rotate_words
 from ..sanitize import is_ocr_noise
 from .blocks import classify_headings, fill_leaves
-from .furniture import BAND, detect_furniture, is_page_number
+from .furniture import BAND, counts_page, detect_furniture, mark_page_of_total
 from .lines import build_lines, make_line
 from .segment import Segmenter, detect_synopsis, page_body_size
 
@@ -78,9 +78,9 @@ def _rotated_blocks(page: Page, words: list[Word], body: BBox) -> list[Block]:
 
 
 def _margin_furniture(line: Line, body: BBox, frame: tuple[float, float], angle: int, page: int) -> Block | None:
-    """A line in the paper's top or bottom band and beyond the body (both in the paper's frame) as a header,
-    footer or page-number block, turned back to view space; its words then stack vertically, so the
-    page_numbers step never splits it."""
+    """A line in the paper's top or bottom band and beyond the body (both in the paper's frame) as a header or
+    footer block, turned back to view space; its words then stack vertically, so the page_numbers step never
+    splits it."""
     height = frame[1]
     if line.bbox.y1 <= body.y0 and line.bbox.y0 <= height * BAND:
         kind = BlockKind.HEADER
@@ -88,8 +88,6 @@ def _margin_furniture(line: Line, body: BBox, frame: tuple[float, float], angle:
         kind = BlockKind.FOOTER
     else:
         return None
-    if is_page_number(line.text):
-        kind = BlockKind.PAGE_NUMBER
     rotate_words(line.words, *frame, angle)
     # shortcut: Page.all_blocks orders furniture by view y, so two stacked footer lines can swap (BY GVBl p. 193)
     line.bbox = line.bbox.rotated(*frame, angle)
@@ -124,6 +122,11 @@ def analyze_layout(pages: list[Page], options: ParseOptions, doc: Document) -> N
         page.lines = build_lines(upright)
         body_words.append(upright)
 
+    mark_page_of_total(pages, doc.pdf_info["page_count"])
+    for page in pages:
+        for b in page.furniture:  # so far only a sideways page's margin lines
+            if counts_page(b.raw_text, page):
+                b.kind = BlockKind.PAGE_NUMBER
     furn = detect_furniture(pages)
     for pi, page in enumerate(pages):
         removed: set[int] = set()

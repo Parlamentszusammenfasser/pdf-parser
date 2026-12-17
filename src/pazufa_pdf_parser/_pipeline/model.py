@@ -227,6 +227,7 @@ class Page:
     extras: list[Block] = field(default_factory=list)  # marginal / noise blocks
     layout: Region | None = None  # body layout tree
     printed_page: str | None = None  # set by the page_numbers step
+    page_of_total: set[str] = field(default_factory=set)  # band "N/M" texts counting this page, set by layout
     garbage_ratio: float = 0.0  # share of the text layer's characters that are unmapped or symbols
     image_coverage: float = 0.0  # share of the page images cover
     needs_ocr: bool = False  # the text layer is unusable and OCR did not replace it
