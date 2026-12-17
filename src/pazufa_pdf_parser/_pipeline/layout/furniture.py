@@ -28,8 +28,9 @@ _SLASH_NUMBER = re.compile(r"^(\d{1,4})/(\d{1,4})$")
 _PAGE_WORD_NUMBER = re.compile(rf"\b{_PAGE_WORD}\s*(\d{{1,4}})\b", re.I)  # "… | Seite 1 von 2" in a header
 # page 1 masthead ending in the document's own number: "Landtag von Baden-Württemberg<tab>Drucksache 17 / 273"
 _MASTHEAD = re.compile(r"(^|\t(\d{1,2}\.\d{1,2}\.\d{4} )?)(Drucksache|Plenarprotokoll) \d+ ?/ ?\d+$")
-# an agenda item counts up from page to page where a running header keeps its number (BW Tagesordnung 17/135)
-_ITEM_NUMBER = re.compile(r"\d{1,3}\.\s")
+# an agenda's item numbers and time slots change from page to page where a running header keeps its numbers or
+# counts the pages (BW Tagesordnung 17/135 items atop pp. 4-7, 18/14 time slots at the foot of pp. 1-2)
+_AGENDA_START = re.compile(r"\d{1,3}\.\s|\d{1,2}:\d{2}\b")
 # a two-page Gesetzblatt issue prints its running header once, on page 2
 _GAZETTE_HEADER = re.compile(r"^Gesetzblatt für .+, Jahrgang \d{4}, Nr\. \d+ vom \d{1,2}\. \w+ \d{4}$")
 
@@ -51,10 +52,10 @@ def page_number_value(text: str) -> int | None:
 
 def normalize_key(text: str) -> str:
     t = text.lower()
-    item = m.group() if (m := _ITEM_NUMBER.match(t)) else ""
-    t = item + re.sub(r"\d+", "#", t[len(item) :])
+    start = m.group() if (m := _AGENDA_START.match(t)) else ""
+    t = re.sub(r"\d+", "#", t[len(start) :])
     t = re.sub(r"[^\w#]+", " ", t)
-    return " ".join(t.split())
+    return " ".join((start + t).split())
 
 
 def _band_lines(page: Page) -> tuple[list[Line], list[Line]]:
@@ -69,7 +70,7 @@ def _similar(a: str, b: str) -> bool:
     if a == b:
         return True
     if a[0].isdigit() and b[0].isdigit() and a.split()[0] != b.split()[0]:
-        return False  # two agenda items
+        return False  # two agenda items or time slots
     # order-insensitive comparison handles alternating (even/odd) header layouts
     ta, tb = sorted(a.split()), sorted(b.split())
     if ta == tb:

@@ -10,7 +10,7 @@ Real PDFs that broke scraper-bw's text extraction (issue #6, scraper-bw DD-015 a
 | drs-17-1104-garbled-146p.pdf | Beschlussempfehlung, 146 p, 131 pages with the ASCII +29 font | 131 pages OCR'd, 15 text, ~27 s; no control characters left | 4d96800f |
 | drs-17-6014-garbled-annex.pdf | Gesetzentwurf trimmed to pp. 1, 14, 19 of 24: annexed statements with the ASCII +29 font (p. 14) and Latin-Extended mojibake ("ĞĂŵƚĞŶ", p. 19) | both annex pages OCR'd and readable | 3942fdea |
 | plpr-18-10.pdf | Plenarprotokoll 18/10, 49 p, printed page numbers 259–305 | speeches read well; ToC entries keep hyphenated words across their style change (#24) | f5e5aea3 |
-| to-18-14-speaking-times.pdf | Tagesordnung 18/14 with a speaking-time column (scraper-bw `tests/fixtures/tagesordnung/`); beside TOP 7 the columns lie 7 pt apart | each item's speaking times read after it (#8); the time slot at the foot of pp. 1–2 is taken for a footer | b8023617 |
+| to-18-14-speaking-times.pdf | Tagesordnung 18/14 with a speaking-time column (scraper-bw `tests/fixtures/tagesordnung/`); beside TOP 7 the columns lie 7 pt apart | each item's speaking times read after it (#8); pp. 1–2 end with a time slot | b8023617 |
 | to-17-67-hinweis-box.pdf | Tagesordnung 17/67 (21.6.2023), 2 p: header row "17. LANDTAG …" beside "Stand", "Hinweis" box in the right column | speaking times after their item (#8) | f2cdf7d5 |
 | to-17-100-sub-items.pdf | Tagesordnung 17/100 (10.7.2024), 2 p: item 2 with sub-items a)–e), speaking times "Zu a):" | speaking times after their item (#8) | 8fd68e7f |
 | to-17-135-29-items.pdf | Tagesordnung 17/135 (13.11.2025), 8 p, 29 items: "Offene Wahl", "ohne Aussprache" | speaking times after their item (#8); pp. 4–7 start with items of the same wording | 24051f15 |

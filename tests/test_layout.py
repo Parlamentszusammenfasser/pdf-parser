@@ -486,14 +486,15 @@ class TestFurniture:
         "header,repeats",
         [
             ("{}. Beschlussempfehlung und Bericht des Ausschusses für", False),
+            ("9:{} bis 10:15 Uhr", False),
             ("17. Wahlperiode – Landtag von Baden-Württemberg", True),
             ("{} Landtag von Bayern – 18. Wahlperiode", True),
         ],
-        ids=["agenda-items", "same-number", "page-number"],
+        ids=["agenda-items", "time-slots", "same-number", "page-number"],
     )
     def test_numbered_line_atop_each_page(self, header, repeats):
-        # BW Tagesordnung 17/135 starts pp. 4–7 with items 16, 19, 23, 26 of the same wording; a running header
-        # keeps its number or counts the pages
+        # BW Tagesordnung 17/135 starts pp. 4–7 with items 16, 19, 23, 26 of the same wording, 18/14 ends pp. 1–2
+        # with a time slot; a running header keeps its number or counts the pages
         pages = [self.page(i, header.format(3 * i + 13)) for i in range(1, 5)]
         headers = [k for k in detect_furniture(pages).values() if k is BlockKind.HEADER]
         assert len(headers) == (4 if repeats else 0)

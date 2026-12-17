@@ -347,9 +347,18 @@ def test_agenda_times_follow_their_item(name, item, times, next_item):
     assert start < txt.index(times, start) < txt.index(next_item, start)
 
 
-def test_bw_agenda_item_atop_a_page_kept():
-    # pp. 4–7 start with items 16, 19, 23 and 26, all "Beschlussempfehlung und Bericht des Ausschusses für"
-    assert "16. Beschlussempfehlung" in _txt("to-17-135-29-items.pdf")
+@pytest.mark.parametrize(
+    "name,line",
+    [
+        ("to-17-135-29-items.pdf", "16. Beschlussempfehlung und Bericht des Ausschusses für"),
+        ("to-18-14-speaking-times.pdf", "11:05 bis 12:05 Uhr"),
+        ("to-18-14-speaking-times.pdf", "15:20 bis 15:50 Uhr"),
+    ],
+    ids=["item-atop-page", "time-slot-page-1", "time-slot-page-2"],
+)
+def test_bw_agenda_lines_at_page_edges_kept(name, line):
+    # pp. 4–7 of 17/135 start with items of the same wording; pp. 1–2 of 18/14 end with a time slot
+    assert line in _txt(name).splitlines()
 
 
 def test_bw_gesetzblatt_law_text():
