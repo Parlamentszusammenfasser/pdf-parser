@@ -40,14 +40,15 @@ OCR stay empty and the report says why.
 `parse()` runs these steps:
 
 1. **extract**: characters from the PDF text layer; pages without a usable one are OCRed
-2. **layout**: lines, columns, blocks, headings, lists, footnotes; headers and footers repeated across pages
-3. **garbled**: text in broken fonts that OCR did not replace becomes noise (`drop_garbled_text`)
-4. **furniture**: footers repetition misses, e.g. on the first page only
-5. **page_numbers**: the number printed on each page
-6. **sanitize**: hyphenation, whitespace, OCR noise
-7. **flow**: paragraphs that continue on the next page or column
+2. **hidden**: text a reader cannot see, invisible (except on scans) or below 2 pt, becomes noise
+3. **layout**: lines, columns, blocks, headings, lists, footnotes; headers and footers repeated across pages
+4. **garbled**: text in broken fonts that OCR did not replace becomes noise (`drop_garbled_text`)
+5. **furniture**: footers repetition misses, e.g. on the first page only
+6. **page_numbers**: the number printed on each page
+7. **sanitize**: hyphenation, whitespace, OCR noise, invisible characters
+8. **flow**: paragraphs that continue on the next page or column
 
-If a step after layout fails, the document is still returned and the failure is
+If a step other than extract and layout fails, the document is still returned and the failure is
 recorded in its report. Details: [docs/architecture.md](docs/architecture.md).
 
 ## Library
@@ -117,7 +118,7 @@ for issue in doc.report.issues:
         print(issue.page, issue.step, issue.message)
 ```
 
-`issue.step` (`extract`, `ocr`, `layout`, `garbled`, `furniture`, `page_numbers`, `sanitize`, `flow`),
+`issue.step` (`extract`, `ocr`, `hidden`, `layout`, `garbled`, `furniture`, `page_numbers`, `sanitize`, `flow`),
 `issue.code` and `severity` are stable; `message` is for people. Codes:
 
 | code | |
@@ -131,8 +132,9 @@ for issue in doc.report.issues:
 | `ocr_failed` | tesseract failed on a page |
 | `ocr_dpi_lowered` | a huge page was OCRed at a lower resolution |
 | `ocr_rotated` | a scan was turned upright for OCR |
+| `hidden_text` | text a reader cannot see became noise: invisible on a page with visible text that is no scan, or below 2 pt |
 | `garbled_dropped` | text in a broken font became noise |
-| `step_failed` | a step after `layout` raised; the rest of the document is kept |
+| `step_failed` | a step other than `extract` and `layout` raised; the rest of the document is kept |
 
 ### Output formats
 
@@ -168,6 +170,28 @@ newer versions; JSON of another schema raises `SchemaVersionError`, so parse
 the PDF again. To pick up parser improvements,
 drop entries whose `doc.report.parser_version` differs from
 `pazufa_pdf_parser.__version__`.
+
+### Untrusted PDFs
+
+pdfium, which reads the PDF, is C++ and runs in your process: a memory bug a
+hostile file triggers can crash it, and a hang inside pdfium cannot be
+interrupted and blocks the other threads' parses. To parse PDFs you do not
+control, run `parse()` in a child process and kill it on timeout:
+
+```python
+import multiprocessing as mp
+
+from pazufa_pdf_parser import PdfDocument, parse
+
+def parse_isolated(data: bytes, timeout: float = 120.0) -> PdfDocument:
+    # spawn: a forked child could inherit the pdfium lock another thread holds
+    with mp.get_context("spawn").Pool(1) as pool:  # leaving the block kills the worker, also a hung one
+        return pool.apply_async(parse, (data,)).get(timeout)  # a crash, too, raises mp.TimeoutError, after timeout
+```
+
+`last_page` bounds the pages parsed, `max_ocr_pages` the pages OCRed. Hidden
+text (step `hidden`) and invisible Unicode characters stay out of the text;
+white text on white and text under images do not.
 
 ### Stability
 

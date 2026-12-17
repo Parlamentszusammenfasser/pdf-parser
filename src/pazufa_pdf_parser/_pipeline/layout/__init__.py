@@ -6,18 +6,44 @@ import copy
 import re
 
 from ..._options import ParseOptions
-from ..model import BBox, Block, BlockKind, Document, Line, Page, Region, RegionKind, Word, rotate_words
+from ..model import BBox, Block, BlockKind, Document, Line, Page, Region, RegionKind, TextSource, Word, rotate_words
 from ..sanitize import is_ocr_noise
 from .blocks import classify_headings, fill_leaves
 from .furniture import BAND, detect_furniture, is_page_number
 from .lines import build_lines, make_line
 from .segment import Segmenter, detect_synopsis, page_body_size
 
-__all__ = ["analyze_layout", "document_body_size", "MIN_WORD_CONFIDENCE"]
+__all__ = ["analyze_layout", "document_body_size", "drop_hidden", "MIN_WORD_CONFIDENCE"]
 
 MIN_WORD_CONFIDENCE = 25.0  # OCR words below this tesseract confidence are mostly specks and stamps
+MIN_VISIBLE_SIZE = 2.0  # pt; smaller print no reader sees
 
 _LINE_NUMBER_RE = re.compile(r"^\d{1,4}$")
+
+
+def _noise_block(words: list[Word], page: int) -> Block:
+    return Block(lines=build_lines(words), bbox=BBox.enclosing(w.bbox for w in words), page=page, kind=BlockKind.NOISE)
+
+
+def drop_hidden(page: Page, scan_coverage: float) -> int:
+    """Move text-layer words no reader sees to a noise block, so instructions planted for a language model
+    stay out of the text; returns their count. Invisible text stays on a scan, as its searchable layer, and
+    on a page without visible text (an OCR layer over outlined glyphs)."""
+    layer = [w for w in page.words if w.source is TextSource.PDF]
+    searchable = page.image_coverage > scan_coverage or all(w.invisible for w in layer)
+
+    def hidden(w: Word) -> bool:
+        if w.invisible:
+            return not searchable
+        # pdfium measures a few hyphens under a point (8 in BW Plenarprotokoll 18/10): spare a lone one
+        return w.size < MIN_VISIBLE_SIZE and any(ch.isalpha() for ch in w.text)
+
+    words = [w for w in layer if hidden(w)]
+    if words:
+        ids = {id(w) for w in words}
+        page.words = [w for w in page.words if id(w) not in ids]
+        page.extras.append(_noise_block(words, page.number))
+    return len(words)
 
 
 def _rotated_blocks(page: Page, words: list[Word], body: BBox) -> list[Block]:
@@ -91,14 +117,7 @@ def analyze_layout(pages: list[Page], options: ParseOptions, doc: Document) -> N
         if lowconf:
             low_ids = {id(w) for w in lowconf}
             upright = [w for w in upright if id(w) not in low_ids]
-            page.extras.append(
-                Block(
-                    lines=build_lines(lowconf),
-                    bbox=BBox.enclosing(w.bbox for w in lowconf),
-                    page=page.number,
-                    kind=BlockKind.NOISE,
-                )
-            )
+            page.extras.append(_noise_block(lowconf, page.number))
         blocks = _rotated_blocks(page, rotated, BBox.enclosing(w.bbox for w in upright))
         page.furniture += [b for b in blocks if b.kind.is_furniture]
         page.extras[:0] = [b for b in blocks if not b.kind.is_furniture]

@@ -1,7 +1,12 @@
 """Layout analysis on synthetic word geometry (no PDF involved)."""
 
+import random
+from unittest.mock import Mock
+
 import pytest
 
+from pazufa_pdf_parser._pipeline.extract import SCAN_COVERAGE
+from pazufa_pdf_parser._pipeline.layout import drop_hidden, furniture
 from pazufa_pdf_parser._pipeline.layout.blocks import classify_headings, fill_leaves, split_blocks, starts_with_marker
 from pazufa_pdf_parser._pipeline.layout.furniture import (
     detect_furniture,
@@ -11,7 +16,7 @@ from pazufa_pdf_parser._pipeline.layout.furniture import (
 )
 from pazufa_pdf_parser._pipeline.layout.lines import build_lines
 from pazufa_pdf_parser._pipeline.layout.segment import Segmenter, detect_synopsis
-from pazufa_pdf_parser._pipeline.model import BBox, BlockKind, Page, RegionKind, Word
+from pazufa_pdf_parser._pipeline.model import BBox, BlockKind, Page, RegionKind, TextSource, Word
 
 
 def words_for(x, y, text, size=10.0, bold=False, char_w=None):
@@ -443,6 +448,35 @@ class TestFurniture:
         pages = [self.page(1, "Einmaliger Briefkopf der Firma")]
         assert detect_furniture(pages) == {}
 
+    def test_long_document_compares_nearest_pages(self):
+        # left and right pages alternate their running header, each on half of a page's nearest pages, also at
+        # the document's ends; a line on every fourth page is text
+        pages = [
+            self.page(
+                i,
+                "Landtag von Baden-Württemberg" if i % 2 else "Drucksache 17/1104 17. Wahlperiode",
+                "Anlage zum Protokoll" if i % 4 == 0 else None,
+            )
+            for i in range(1, 101)
+        ]
+        kinds = detect_furniture(pages)
+        assert sorted(pi for (pi, _), k in kinds.items() if k is BlockKind.HEADER) == list(range(100))
+        assert BlockKind.FOOTER not in kinds.values()
+
+    def test_band_comparisons_grow_linearly_with_pages(self, monkeypatch):
+        # compared with every page, layout time grew with the square of the page count
+        spy = Mock(wraps=furniture._similar)
+        monkeypatch.setattr(furniture, "_similar", spy)
+        vocab = "Antrag Beschluss Landtag Ausschuss Haushalt Gesetz Bericht Anhörung Fraktion Sitzung".split()
+
+        def comparisons(n):
+            spy.reset_mock()
+            rng = random.Random(n)
+            detect_furniture([self.page(i, " ".join(rng.sample(vocab, 6))) for i in range(1, n + 1)])
+            return spy.call_count
+
+        assert comparisons(240) < 2.5 * comparisons(120)
+
     def test_page_number_patterns(self):
         for t in ["3", "- 3 -", "Seite 3", "Seite 3 von 10", "3 / 10", "S. 4", "ii", "XIV"]:
             assert is_page_number(t), t
@@ -469,3 +503,23 @@ class TestFurniture:
 )
 def test_page_number_value(text, value):
     assert page_number_value(text) == value
+
+
+@pytest.mark.parametrize(
+    "word,dropped",
+    [
+        (Word("Anweisung", BBox(70, 200, 90, 200.5), size=0.5), True),
+        (Word("–", BBox(70, 200, 73, 200.6), size=0.6), False),  # pdfium measures a lone dash this small
+        (Word("Anweisung", BBox(70, 200, 90, 200.5), size=0.5, source=TextSource.OCR), False),  # a speck
+    ],
+    ids=["tiny-word", "lone-dash", "ocr-word"],
+)
+def test_drop_hidden(word, dropped):
+    page = Page(number=1, width=595, height=842, words=[*words_for(70, 100, "Sichtbarer Text"), word])
+    assert drop_hidden(page, SCAN_COVERAGE) == dropped
+    assert len(page.extras) == dropped and (word not in page.words) is dropped
+
+
+def test_drop_hidden_on_empty_page():
+    page = Page(number=1, width=595, height=842)
+    assert drop_hidden(page, SCAN_COVERAGE) == 0 and page.extras == []

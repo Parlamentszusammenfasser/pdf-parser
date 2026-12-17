@@ -6,6 +6,9 @@ synopsis (see their READMEs).
 """
 
 import re
+import subprocess
+import sys
+import textwrap
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -411,3 +414,30 @@ def test_bottom_of_page_content_kept():
 def test_justified_line_stays_in_its_paragraph():
     # a wide word gap below the sidebar's gutter is not a column pair of its own
     assert "Portalen (bspw. UVP Portal, UVP- Verbund)" in _txt("letter-sidebar.pdf")
+
+
+@pytest.mark.slow
+def test_mutated_samples_neither_crash_nor_hang():
+    # pdfium runs in the caller's process: a memory bug on a hostile file would take it down, a hang block it
+    script = textwrap.dedent("""
+        import random, sys
+        from pathlib import Path
+        from pazufa_pdf_parser import OcrMode, ParseOptions, PazufaError, parse
+
+        rng = random.Random(52)
+        for path in sys.argv[1:]:
+            data = Path(path).read_bytes()
+            for n in range(8):
+                mutant = bytearray(data)
+                for _ in range(rng.randint(1, 16)):
+                    mutant[rng.randrange(len(mutant))] = rng.randrange(256)
+                print(path, n, flush=True)
+                try:
+                    parse(bytes(mutant), ParseOptions(ocr=OcrMode.NEVER))
+                except PazufaError:
+                    pass
+    """)
+    slow = {"drs-17-1104-garbled-146p.pdf", "plpr-18-10.pdf"}  # 146 and 49 pages, seconds per mutant
+    paths = [str(p) for p in sorted(Path(__file__).parent.glob("samples/*/*.pdf")) if p.name not in slow]
+    r = subprocess.run([sys.executable, "-c", script, *paths], capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, f"last mutant: {r.stdout.splitlines()[-1:]}\n{r.stderr[-2000:]}"

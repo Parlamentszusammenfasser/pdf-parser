@@ -12,6 +12,7 @@ BAND = 0.14  # fraction of the page height considered header / footer zone
 MAX_BAND_LINES = 5  # association letters print "1 von 3" above a four-line footer
 SIMILAR = 0.85  # fuzzy match ratio for repeated header/footer lines
 REPEAT_SHARE = 0.4  # below one half: left/right pages carry different running headers
+REPEAT_WINDOW = 40  # nearest pages a band line is compared with; all pages made layout time grow quadratically
 MIN_KEY_LEN = 3  # keys like "#" (a bare number) would repeat on every page
 
 _PAGE_WORD = r"(?:seite|page|s\.|blatt)"
@@ -82,21 +83,21 @@ def detect_furniture(pages: list[Page]) -> dict[tuple[int, int], BlockKind]:
 
     A line in the top/bottom band is furniture if it is a page number or if a
     similar line (digits normalised, fuzzy) appears in the same band on enough
-    other pages. The first line of the first page is a header also without
-    repetition when it is a Drucksache or Plenarprotokoll masthead, the first
-    line of any page when it is a Gesetzblatt running header. An "N/M" line
-    follows ``_slash_number_kind``.
+    of the ``REPEAT_WINDOW`` nearest other pages. The first line of the first
+    page is a header also without repetition when it is a Drucksache or
+    Plenarprotokoll masthead, the first line of any page when it is a
+    Gesetzblatt running header. An "N/M" line follows ``_slash_number_kind``.
     """
     result: dict[tuple[int, int], BlockKind] = {}
     bands = [_band_lines(p) for p in pages]
     keys = [[[normalize_key(ln.text) for ln in band] for band in page_bands] for page_bands in bands]
     # a page number may close a line: "poststelle@lfv.de<tab>1 / 2"
     cells = [[[_squeeze(ln.text.split("\t")[-1]) for ln in p[which]] for p in bands] for which in (0, 1)]
-    need = max(1, round(REPEAT_SHARE * (len(pages) - 1)))
+    need = max(1, round(REPEAT_SHARE * min(len(pages) - 1, REPEAT_WINDOW)))
     for pi, page in enumerate(pages):
         index = {id(ln): li for li, ln in enumerate(page.lines)}
         for which, kind in ((0, BlockKind.HEADER), (1, BlockKind.FOOTER)):
-            others = [keys[pj][which] for pj in range(len(pages)) if pj != pi]
+            others = [keys[pj][which] for pj in _window(pi, len(pages)) if pj != pi]
             for ln, key in zip(bands[pi][which], keys[pi][which], strict=True):
                 li = index[id(ln)]
                 if _SLASH_NUMBER.match(text := _squeeze(ln.text)):
@@ -110,6 +111,13 @@ def detect_furniture(pages: list[Page]) -> dict[tuple[int, int], BlockKind]:
                 if found is not None:
                     result[(pi, li)] = found
     return result
+
+
+def _window(pi: int, n: int) -> range:
+    """The pages around page ``pi``, shifted inside the document, so a document of up to ``REPEAT_WINDOW`` + 1
+    pages still compares every page, as before the window."""
+    lo = max(0, min(pi - REPEAT_WINDOW // 2, n - REPEAT_WINDOW - 1))
+    return range(lo, min(n, lo + REPEAT_WINDOW + 1))
 
 
 def _squeeze(text: str) -> str:
@@ -138,10 +146,12 @@ def _repeats(key: str, others: list[list[str]], need: int) -> bool:
     if len(key) < MIN_KEY_LEN:
         return False
     hits = 0
-    for keys in others:
+    for i, keys in enumerate(others, 1):
         hits += any(_similar(key, other) for other in keys)
         if hits >= need:  # stop early: _similar is the slow part
             return True
+        if hits + len(others) - i < need:  # the pages left cannot reach it
+            return False
     return False
 
 

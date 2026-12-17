@@ -245,6 +245,7 @@ def _chars_to_words(chars: list[_Char]) -> list[Word]:
                 source=TextSource.PDF,
                 angle=cur[0].angle,
                 garbage=sum(1 for c in cur if _unmapped(c)),
+                invisible=sum(1 for c in cur if c.invisible) * 2 > len(cur),
             )
         )
         cur.clear()

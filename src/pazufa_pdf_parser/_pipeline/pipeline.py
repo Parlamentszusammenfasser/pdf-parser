@@ -1,4 +1,4 @@
-"""Pipeline of steps: extract -> layout -> garbled -> furniture -> page_numbers -> sanitize -> flow.
+"""Pipeline of steps: extract -> hidden -> layout -> garbled -> furniture -> page_numbers -> sanitize -> flow.
 
 A pipeline is an ordered list of :class:`Step` objects. Steps never see each
 other directly: they communicate through the :class:`Document` held by the
@@ -17,9 +17,9 @@ from typing import Callable, Iterable, Protocol, runtime_checkable
 
 from .._errors import PazufaError, StepError
 from .._options import ParseOptions
-from .extract import MAX_GARBAGE_RATIO, extract_pages
+from .extract import MAX_GARBAGE_RATIO, SCAN_COVERAGE, extract_pages
 from .flow import merge_flow
-from .layout import MIN_WORD_CONFIDENCE, analyze_layout
+from .layout import MIN_WORD_CONFIDENCE, analyze_layout, drop_hidden
 from .layout.footers import refine_footers
 from .layout.furniture import assign_printed_pages
 from .model import Document, Severity
@@ -69,6 +69,15 @@ def extract_step(ctx: Context) -> None:
     ctx.doc.pages = extract_pages(ctx.opened, ctx.options, ctx.doc)
 
 
+@step("hidden")
+def hidden_step(ctx: Context) -> None:
+    """Move text a reader cannot see, invisible or tiny, to noise."""
+    for page in ctx.doc.pages:
+        if n := drop_hidden(page, SCAN_COVERAGE):
+            msg = f"{n} word(s) of invisible or tiny text moved to noise"
+            ctx.doc.issue(Severity.WARNING, "hidden", "hidden_text", msg, page.number)
+
+
 @step("layout", critical=True)
 def layout_step(ctx: Context) -> None:
     analyze_layout(ctx.doc.pages, ctx.options, ctx.doc)
@@ -115,6 +124,7 @@ def flow_step(ctx: Context) -> None:
 
 DEFAULT_STEPS: list[Step] = [
     extract_step,
+    hidden_step,
     layout_step,
     garbled_step,
     furniture_step,
