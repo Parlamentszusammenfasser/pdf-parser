@@ -454,9 +454,18 @@ def test_bottom_of_page_content_kept():
     assert sum(1 for b in d.blocks if b.kind.value == "footnote") >= 2
 
 
-def test_justified_line_stays_in_its_paragraph():
-    # a wide word gap below the sidebar's gutter is not a column pair of its own
-    assert "Portalen (bspw. UVP Portal, UVP- Verbund)" in _txt("letter-sidebar.pdf")
+@pytest.mark.parametrize(
+    "name,line",
+    [
+        ("letter-sidebar.pdf", "Portalen (bspw. UVP Portal, UVP- Verbund)"),
+        ("email-forwarded-with-statement.pdf", "auch auf weitere grundsätzliche Herausforderungen"),
+        ("drs-20-3769-synopsis.pdf", "c) Der bisherige Absatz 2 wird zu Absatz 3."),
+    ],
+    ids=["below-sidebar-gutter", "justified-email", "synopsis-cell"],
+)
+def test_justified_line_stays_in_its_paragraph(name, line):
+    # a wide word gap is no gutter, even where the words after it happen to line up with a column or tab stop
+    assert line in _txt(name)
 
 
 @pytest.mark.slow
