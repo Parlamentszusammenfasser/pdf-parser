@@ -310,12 +310,47 @@ def test_bw_protocol_toc_entries_joined():
     assert not re.search(r"[a-zäöüß]-\n\n[a-zäöüß]", toc)
 
 
-@pytest.mark.xfail(strict=True, reason="#8: speaking-time column read before the agenda items")
 def test_bw_agenda_order():
     txt = _txt("to-18-14-speaking-times.pdf")
     first_item = txt.index("1. Antrag der Fraktion der AfD")
     assert "Begründung:" not in txt[:first_item] and "Aussprache:" not in txt[:first_item]
-    assert txt.index("Begründung:") < txt.index("2. Aktuelle Debatte")  # TOP 1's own slot
+    # the 7 pt gutter beside TOP 7 and the two-line speaking times of TOP 5 still split the columns
+    assert "geschlechtsspezifischer und häuslicher Gewalt" in txt
+    assert "dem Land Rheinland-Pfalz und dem Saarland" in txt
+
+
+@pytest.mark.parametrize(
+    "name,item,times,next_item",
+    [
+        ("to-18-14-speaking-times.pdf", "1. Antrag der Fraktion", "Begründung: 5 Min.", "2. Aktuelle Debatte"),
+        ("to-18-14-speaking-times.pdf", "5. Zweite Beratung", "Allgemeine Aussprache:", "6. Erste Beratung"),
+        ("to-17-67-hinweis-box.pdf", "1. Große Anfrage", "Schlusswort: 5 Min.", "2. Zweite Beratung"),
+        ("to-17-100-sub-items.pdf", "2. a) Bericht", "Zu a):", "3. Antrag"),
+        ("to-17-135-29-items.pdf", "6. Wahl von Mitgliedern", "Offene Wahl", "7. Wahl der"),
+        ("to-17-135-29-items.pdf", "10. Erste Beratung", "Begründung durch die", "11. Erste Beratung"),
+        ("plenum-tagesordnung.pdf", "1. Aktuelle Stunde", "Beginn 9:00 Uhr", "2. Abstimmung"),
+    ],
+    ids=[
+        "bw-18-14-top-1",
+        "bw-18-14-top-5",
+        "bw-17-67",
+        "bw-17-100-sub-items",
+        "bw-17-135-wahl",
+        "bw-17-135-top-10",
+        "by",
+    ],
+)
+def test_agenda_times_follow_their_item(name, item, times, next_item):
+    # #8: an agenda's time and speaking-time column belongs to the item it starts beside
+    txt = _txt(name)
+    start = txt.index(item)
+    assert start < txt.index(times, start) < txt.index(next_item, start)
+
+
+@pytest.mark.xfail(strict=True, reason="the first line of an item atop a page is taken for a running header")
+def test_bw_agenda_item_atop_a_page_kept():
+    # pp. 4 and 5 start with "16. Beschlussempfehlung und Bericht des Ausschusses für" and "19. …"
+    assert "16. Beschlussempfehlung" in _txt("to-17-135-29-items.pdf")
 
 
 def test_bw_gesetzblatt_law_text():

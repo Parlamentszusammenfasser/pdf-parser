@@ -377,6 +377,49 @@ def two_column_pages() -> list[list[T]]:
     return [p]
 
 
+AGENDA_ITEMS = [
+    (
+        ["Antrag der Fraktion der AfD", "– Einsetzung eines Untersuchungsausschusses", "– Drucksache 18/672"],
+        ["Begründung: 5 Min.", "Aussprache:", "5 Min. je Fraktion"],
+    ),
+    (["Aktuelle Debatte/vorgezogene Initiative", "beantragt von der Fraktion der CDU"], ["Aussprache:", "10 Min."]),
+    (
+        [
+            "Erste Beratung des Gesetzentwurfs der Landesregierung",
+            "– Gesetz zur Ausführung des Gesetzes zur Sicherung des",
+            "Zugangs zu Schutz und Beratung bei geschlechtsspezifi-",
+            "scher und häuslicher Gewalt – Drucksache 18/692",
+        ],
+        ["Begründung durch die", "Regierung", "Aussprache:", "5 Min. je Fraktion"],
+    ),
+]
+
+
+def agenda_pages() -> list[list[T]]:
+    """A BW Tagesordnung: each item's speaking times beside it in a narrow right column, the cells of a
+    borderless Word table that lie only their padding apart (Tagesordnung 18/14, #8)."""
+    p = [
+        T(270, 60, "Landtag von Baden-Württemberg", 14, True),
+        T(71, 90, "18. Wahlperiode", 10),
+        T(425, 90, "Stand: 16.10.2026", 10, True),
+        T(250, 130, "Tagesordnung", 13),
+    ]
+    p += paragraph(437, 180, ["Das Präsidium hat", "folgende Redezeiten", "festgelegt:"], 11, 1.15)
+    y = 240.0
+    for n, (left, right) in enumerate(AGENDA_ITEMS, 1):
+        p.append(T(89, y, f"{n}.", 12))
+        # a dash hangs at 110 like the item text; "geschlechtsspezifi-" ends 7 pt before the speaking times
+        p += [T(110 if i == 0 or ln.startswith("–") else 128, y + 13.6 * i, ln, 12) for i, ln in enumerate(left)]
+        p += paragraph(437, y, right, 11, 1.15)
+        y += 13.6 * len(left) + 40
+    return [p]
+
+
+@pytest.fixture(scope="session")
+def agenda_pdf() -> bytes:
+    return make_pdf(agenda_pages())
+
+
 @pytest.fixture(scope="session")
 def letter_pdf() -> bytes:
     return make_pdf(letter_pages())
@@ -418,7 +461,9 @@ def two_column_pdf() -> bytes:
 
 
 @pytest.fixture(scope="session")
-def parsed(letter_pdf, bill_pdf, email_pdf, protocol_pdf, judgment_pdf, contract_pdf, synopsis_pdf, two_column_pdf):
+def parsed(
+    letter_pdf, bill_pdf, email_pdf, protocol_pdf, judgment_pdf, contract_pdf, synopsis_pdf, two_column_pdf, agenda_pdf
+):
     """All synthetic documents parsed once (text layer only)."""
     from pazufa_pdf_parser import parse
 
@@ -431,5 +476,6 @@ def parsed(letter_pdf, bill_pdf, email_pdf, protocol_pdf, judgment_pdf, contract
         "contract": contract_pdf,
         "synopsis": synopsis_pdf,
         "two_column": two_column_pdf,
+        "agenda": agenda_pdf,
     }
     return {k: parse(v, NO_OCR) for k, v in srcs.items()}

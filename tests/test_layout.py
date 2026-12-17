@@ -194,6 +194,44 @@ class TestSegmentation:
         cols = [r for r in region.iter_regions() if r.kind is RegionKind.COLUMNS]
         assert cols and cols[0].aside_first is aside
 
+    @pytest.mark.parametrize(
+        "indent,right_x,right_char_w,expected",
+        [
+            (90, 430, 5.0, ["1.", "Begründung", "2.", "Aussprache"]),
+            (70, 430, 5.0, ["Begründung", "Aussprache", "1.", "2."]),
+            (90, 300, 11.0, ["1.", "2.", "Begründung", "Aussprache"]),
+        ],
+        ids=["agenda-row-by-row", "header-number-sidebar-first", "wide-column-left-first"],
+    )
+    def test_column_beside_numbered_items(self, indent, right_x, right_char_w, expected):
+        # an agenda prints each item's speaking times beside it (#8); a number with the next line flush under
+        # it is a header like "17. Wahlperiode", and a wide right column is a column of its own
+        ws = []
+        for y, number, title, aside in [
+            (100, "1.", "Antrag eins", "Begründung: 5 Min."),
+            (200, "2.", "Debatte", "Aussprache:"),
+        ]:
+            ws += words_for(70, y, number) + words_for(90, y, title)
+            ws += lines_block(indent, y + 13, ["mit einem längeren Titel der Fraktion", "– Drucksache 18/1"])
+            ws += lines_block(right_x, y, [aside, "5 Min. je Fraktion"], char_w=right_char_w)
+        region = self.seg(ws)
+        fill_leaves(region, 1)
+        text = " ".join(b.raw_text for b in region.iter_blocks())
+        assert [text.index(m) for m in expected] == sorted(text.index(m) for m in expected)
+
+    @pytest.mark.parametrize(
+        "starts,columns", [((310, 310, 310), True), ((310, 313, 317), False)], ids=["tab-stop", "ragged"]
+    )
+    def test_gutter_narrower_than_an_em_before_a_tab_stop(self, starts, columns):
+        # the cells of a borderless Word table lie only their padding apart (Tagesordnung 18/14); the word after
+        # a wide space in justified text starts anywhere
+        ws = []
+        for i, (end, start) in enumerate(zip((303, 302, 304), starts)):
+            y = 100 + 11 * i  # touching lines: one strip
+            ws += [Word("links", BBox(70, y, end, y + 10), size=10)] + words_for(start, y, "rechts Zeile")
+        region = self.seg(ws)
+        assert any(r.kind is RegionKind.COLUMNS for r in region.iter_regions()) is columns
+
     def test_synopsis_detection(self):
         txt = [
             "Artikel 1 Änderung des Stiftungsgesetzes",
