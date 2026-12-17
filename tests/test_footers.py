@@ -474,6 +474,15 @@ def test_page_of_total_cell_beside_sideways_pages():
     assert "1/3" not in d.pages[1].text()
 
 
+@pytest.mark.parametrize("sep", [" von ", "/"])
+def test_page_of_total_confirmed_by_page_word(sep):
+    # a letter in the middle of a statement: "1 von 3", then "Seite 2 von 3", "Seite 3 von 3"
+    pages = [body(200)] + [body(200) + [T(280, 790, f"{'Seite ' if n > 1 else ''}{n}{sep}3", 9)] for n in (1, 2, 3)]
+    d = parse(make_pdf(pages), NO_OCR)
+    assert [p.printed_page for p in d.pages] == [None, "1", "2", "3"]
+    assert f"1{sep}3" not in d.pages[1].text()
+
+
 @pytest.mark.parametrize(
     "paper",
     [

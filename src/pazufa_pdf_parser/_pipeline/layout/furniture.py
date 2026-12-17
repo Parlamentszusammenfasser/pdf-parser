@@ -25,6 +25,8 @@ _PAGE_NUMBER_RES = [
 ]
 _ROMAN_VALUES = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100}
 _PAGE_OF_TOTAL = re.compile(r"^(\d{1,4})(?:/|von|of)(\d{1,4})$", re.I)  # on squeezed text: "2/5", "2 von 5"
+# also "Seite2von5": a letter counts "1 von 3", then "Seite 2 von 3"
+_ANY_PAGE_OF_TOTAL = re.compile(rf"^(?:{_PAGE_WORD})?(\d{{1,4}})(?:/|von|of)(\d{{1,4}})\.?$", re.I)
 _PAGE_WORD_NUMBER = re.compile(rf"\b{_PAGE_WORD}\s*(\d{{1,4}})\b", re.I)  # "… | Seite 1 von 2" in a header
 # page 1 masthead ending in the document's own number: "Landtag von Baden-Württemberg<tab>Drucksache 17 / 273"
 _MASTHEAD = re.compile(r"(^|\t(\d{1,2}\.\d{1,2}\.\d{4} )?)(Drucksache|Plenarprotokoll) \d+ ?/ ?\d+$")
@@ -55,13 +57,13 @@ def counts_page(text: str, page: Page) -> bool:
 def mark_page_of_total(pages: list[Page], page_count: int) -> None:
     """Set ``page_of_total`` from the last cell of each band line and the furniture found so far (a sideways
     page's margin). "17/1076" is as much Drucksache 17/1076 as page 17 of 1076: it counts a page when the
-    PDF holds M pages and it is "1/1", reads its own PDF page, or another "N/M" counts the same total."""
-    readings = [
-        [(cell, int(m[1]), int(m[2])) for cell in _band_cells(p) if (m := _PAGE_OF_TOTAL.match(cell))] for p in pages
-    ]
+    PDF holds M pages and it is "1/1", reads its own PDF page, or another "N/M" or "Seite N/M" counts the same
+    total."""
+    cells = [_band_cells(p) for p in pages]
+    readings = [[(c, int(m[1]), int(m[2])) for c in cs if (m := _PAGE_OF_TOTAL.match(c))] for cs in cells]
     counted: dict[int, set[int]] = {}
-    for cell, n, total in (r for rs in readings for r in rs):
-        counted.setdefault(total, set()).add(n)
+    for m in (m for cs in cells for c in cs if (m := _ANY_PAGE_OF_TOTAL.match(c))):
+        counted.setdefault(int(m[2]), set()).add(int(m[1]))
     for page, rs in zip(pages, readings, strict=True):
         page.page_of_total = {
             cell
