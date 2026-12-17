@@ -220,11 +220,13 @@ class TestSegmentation:
         assert [text.index(m) for m in expected] == sorted(text.index(m) for m in expected)
 
     @pytest.mark.parametrize(
-        "starts,columns", [((310, 310, 310), True), ((310, 313, 317), False)], ids=["tab-stop", "ragged"]
+        "starts,columns",
+        [((310, 310, 310), True), ((310, 313, 317), False), ((310, 310), False)],
+        ids=["tab-stop", "ragged", "two-lines"],
     )
     def test_gutter_narrower_than_an_em_before_a_tab_stop(self, starts, columns):
         # the cells of a borderless Word table lie only their padding apart (Tagesordnung 18/14); the word after
-        # a wide space in justified text starts anywhere
+        # a wide space in justified text starts anywhere, in two lines at the same x by chance (BY e-mail sample)
         ws = []
         for i, (end, start) in enumerate(zip((303, 302, 304), starts)):
             y = 100 + 11 * i  # touching lines: one strip
