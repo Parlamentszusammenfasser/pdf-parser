@@ -491,6 +491,12 @@ def _letter(sep):
         ([body(200) + _band(280, 790, {3: "2/5", 4: "9/5"}.get(n, "")) for n in range(1, 6)], 1, [None] * 5),
         # two table rows on one page confirm each other no more than a row confirms itself
         ([body(200) + _band(280, 778, "1/5\n2/5" if n == 3 else "") for n in range(1, 6)], 1, [None] * 5),
+        # "0/5" counts no page, so it confirms no "2/5" either
+        ([body(200) + _band(280, 790, {3: "2/5", 4: "0/5"}.get(n, "")) for n in range(1, 6)], 1, [None] * 5),
+        # a repeated "Anlage 3/12" cell counts no pages: both read the same N
+        ([body(200) + _band(280, 790, "3/12" if n in (5, 9) else "") for n in range(1, 13)], 1, [None] * 12),
+        # parsing one page of a letter: no other page confirms it, it reads its own PDF page
+        ([body(200) + _band(280, 790, f"{n}/5") for n in range(1, 6)], 5, ["5"]),
         # a letter appended to a bundle, its unnumbered first page counted: "N von M" is never a Drucksache
         ([body(200)] * 4 + [body(200) + _band(280, 790, "2 von 2")], 1, [None] * 4 + ["2"]),
     ],
@@ -501,6 +507,9 @@ def _letter(sep):
         "excerpt",
         "implausible-reading",
         "same-page-rows",
+        "zero-reading",
+        "same-n-on-two-pages",
+        "one-page-range",
         "lone-von",
     ],
 )
