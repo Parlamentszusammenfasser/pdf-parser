@@ -482,6 +482,22 @@ class TestFurniture:
         ]
         assert len(detect_furniture(pages)) == 2
 
+    @pytest.mark.parametrize(
+        "header,repeats",
+        [
+            ("{}. Beschlussempfehlung und Bericht des Ausschusses für", False),
+            ("17. Wahlperiode – Landtag von Baden-Württemberg", True),
+            ("{} Landtag von Bayern – 18. Wahlperiode", True),
+        ],
+        ids=["agenda-items", "same-number", "page-number"],
+    )
+    def test_numbered_line_atop_each_page(self, header, repeats):
+        # BW Tagesordnung 17/135 starts pp. 4–7 with items 16, 19, 23, 26 of the same wording; a running header
+        # keeps its number or counts the pages
+        pages = [self.page(i, header.format(3 * i + 13)) for i in range(1, 5)]
+        headers = [k for k in detect_furniture(pages).values() if k is BlockKind.HEADER]
+        assert len(headers) == (4 if repeats else 0)
+
     def test_single_page_keeps_header(self):
         pages = [self.page(1, "Einmaliger Briefkopf der Firma")]
         assert detect_furniture(pages) == {}

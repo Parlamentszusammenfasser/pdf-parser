@@ -347,9 +347,8 @@ def test_agenda_times_follow_their_item(name, item, times, next_item):
     assert start < txt.index(times, start) < txt.index(next_item, start)
 
 
-@pytest.mark.xfail(strict=True, reason="the first line of an item atop a page is taken for a running header")
 def test_bw_agenda_item_atop_a_page_kept():
-    # pp. 4 and 5 start with "16. Beschlussempfehlung und Bericht des Ausschusses für" and "19. …"
+    # pp. 4–7 start with items 16, 19, 23 and 26, all "Beschlussempfehlung und Bericht des Ausschusses für"
     assert "16. Beschlussempfehlung" in _txt("to-17-135-29-items.pdf")
 
 

@@ -70,5 +70,6 @@
 [x] T34 agenda speaking times (#8): a narrow right column that starts beside numbered items with a hanging
      indent is no sidebar: the region is cut at those items and each row read left first; a gap of half an em
      is a gutter before a tab stop (lines on the page go on at its x after a wide gap, every line right of it
-     starts there), the padding between the cells of a borderless Word table
+     starts there), the padding between the cells of a borderless Word table; an item atop each page in the same
+     wording is no running header, its number differs
 [-] T16 type-aware `letter_footer` step after classify: dropped, classification and fields removed (#14)
