@@ -344,7 +344,7 @@ def test_agenda_times_follow_their_item(name, item, times, next_item):
     # #8: an agenda's time and speaking-time column belongs to the item it starts beside
     txt = _txt(name)
     start = txt.index(item)
-    assert start < txt.index(times, start) < txt.index(next_item, start)
+    assert txt.index(times, start) < txt.index(next_item, start)
 
 
 @pytest.mark.parametrize(
