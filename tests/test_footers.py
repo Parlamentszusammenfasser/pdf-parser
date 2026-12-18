@@ -241,6 +241,7 @@ def test_scoring_helpers():
         (["zu Drucksache\t1/4711"], False),
         (["zu Drucksache\t1 / 4711"], False),  # OCR spaces the slash
         (["Musterverband e.V.\t1/3"], True),
+        (["Musterverband e.V.\t1 von 3"], True),
     ],
     ids=[
         "closing-cell",
@@ -253,6 +254,7 @@ def test_scoring_helpers():
         "drucksache",
         "drucksache-spaced",
         "of-total",
+        "von-total",
     ],
 )
 def test_zone_page_number(lines, numbered):
