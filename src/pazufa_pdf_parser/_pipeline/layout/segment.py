@@ -30,6 +30,7 @@ MAX_RULES = 3000
 # of the min gutter: the cells of a borderless Word table lie only their padding apart (BW Tagesordnung 18/14)
 TAB_GUTTER = 0.5
 TAB_LINES = 3  # lines on the page going on at one x after a wide gap make it a tab stop
+TAB_ALIGN = 1.0  # pt; the lines of one table cell start this close to its left edge
 _ITEM_RE = re.compile(r"\d{1,3}\.")
 
 Interval = tuple[float, float]
@@ -163,7 +164,7 @@ class Segmenter:
 
     def _tab_stop(self, x: float) -> bool:
         """Lines on the page go on at ``x`` after a wide gap: the right column of a borderless table."""
-        return sum(abs(s - x) <= RULE_JOIN for s in self.tab_starts) >= TAB_LINES
+        return sum(abs(s - x) <= TAB_ALIGN for s in self.tab_starts) >= TAB_LINES
 
     def _accept_columns(self, words: list[Word], gap: Interval) -> bool:
         lines = build_lines(words)
@@ -190,13 +191,7 @@ class Segmenter:
 
     # ------------------------------------------------------------------ main
     def segment(self, words: list[Word]) -> Region:
-        tab = TAB_GUTTER * self._min_gutter(words)
-        self.tab_starts = [
-            w.bbox.x0
-            for ln in build_lines(words)
-            for v, w in zip(ln.words, ln.words[1:])
-            if w.bbox.x0 - v.bbox.x1 >= tab
-        ]
+        self.tab_starts = _tab_starts(words, TAB_GUTTER * self._min_gutter(words))
         region = self._segment(words, 0)
         _assign_ids(region, "r")
         return region
@@ -390,8 +385,15 @@ def _items_beside(left: list[Word], right: list[Word]) -> list[float]:
 def _flush_at(words: list[Word], x: float) -> bool:
     """Every line right of ``x`` starts there, as in a table cell; in justified text the word after a wide
     space starts anywhere (Synopse Drs. 20/3769)."""
-    starts = [ln.bbox.x0 for ln in build_lines([w for w in words if w.bbox.x0 >= x - RULE_JOIN])]
-    return len(starts) > 1 and all(abs(s - x) <= RULE_JOIN for s in starts)
+    starts = [ln.bbox.x0 for ln in build_lines([w for w in words if w.bbox.x0 >= x - TAB_ALIGN])]
+    return len(starts) > 1 and all(abs(s - x) <= TAB_ALIGN for s in starts)
+
+
+def _tab_starts(words: list[Word], gap: float) -> list[float]:
+    """x of the words that follow a gap of at least ``gap`` in their line."""
+    return [
+        w.bbox.x0 for ln in build_lines(words) for v, w in zip(ln.words, ln.words[1:]) if w.bbox.x0 - v.bbox.x1 >= gap
+    ]
 
 
 def _same_row(a: Line, b: Line) -> bool:
