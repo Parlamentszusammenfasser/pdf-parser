@@ -239,15 +239,20 @@ def test_scoring_helpers():
         (["Ausgegeben: 25.6.2021 1"], False),
         ([""], False),
         (["zu Drucksache\t1/4711"], False),
+        (["Musterverband e.V.\t1/3"], True),
     ],
-    ids=["closing-cell", "lone", "other-page", "table", "number-row", "no-tab", "empty", "drucksache"],
+    ids=["closing-cell", "lone", "other-page", "table", "number-row", "no-tab", "empty", "drucksache", "of-total"],
 )
 def test_zone_page_number(lines, numbered):
+    from pazufa_pdf_parser._pipeline.layout.furniture import mark_page_of_total
     from pazufa_pdf_parser._pipeline.model import Block, Line, Page, Word
 
     words = [Word(t, BBox(70, 780 + 10 * i, 400, 790 + 10 * i), size=10) for i, t in enumerate(lines)]
     block = Block([Line([w], w.bbox, w.text) for w in words], BBox.enclosing(w.bbox for w in words), 1)
-    page = Page(number=1, width=595, height=842)
+    page = Page(number=1, width=595, height=842, lines=list(block.lines))
+    # the next page's "2/3" shows that an "N/3" counts pages
+    sibling = Word("2/3", BBox(280, 800, 300, 810), size=10)
+    mark_page_of_total([page, Page(number=2, width=595, height=842, lines=[Line([sibling], sibling.bbox, "2/3")])], 3)
     assert (zone_page_number([block], page) is block) is numbered
 
 
