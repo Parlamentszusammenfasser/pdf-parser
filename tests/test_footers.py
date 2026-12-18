@@ -499,9 +499,9 @@ def test_drucksache_in_a_sideways_margin_is_no_page_number():
     assert not any(b.kind is BlockKind.PAGE_NUMBER for p in d.pages for b in p.blocks)
 
 
-def _letter(sep, word="Seite"):
+def _letter(sep, word="Seite", end=""):
     """A letter in the middle of a statement: "1/3", then "Seite 2 von 3", "Seite 3 von 3"."""
-    return [body(200)] + [body(200) + _band(280, 790, f"{word} {n}{sep}3" if n > 1 else "1/3") for n in (1, 2, 3)]
+    return [body(200)] + [body(200) + _band(280, 790, f"{word} {n}{sep}3{end}" if n > 1 else "1/3") for n in (1, 2, 3)]
 
 
 @pytest.mark.parametrize(
@@ -510,6 +510,7 @@ def _letter(sep, word="Seite"):
         (_letter(" von "), 1, [None, "1", "2", "3"]),
         (_letter("/"), 1, [None, "1", "2", "3"]),
         (_letter(" of ", "Page"), 1, [None, "1", "2", "3"]),
+        (_letter(" von ", end="."), 1, [None, "1", "2", "3"]),
         # parsing the end of a longer PDF: the total is the PDF's, not the parsed pages'
         ([body(200) + _band(280, 790, f"{n}/20") for n in range(1, 21)], 18, ["18", "19", "20"]),
         # an excerpt of a longer document counts pages the PDF lacks
@@ -541,6 +542,7 @@ def _letter(sep, word="Seite"):
         "letter-von",
         "letter-slash",
         "letter-of",
+        "letter-von-with-a-dot",
         "range-of-a-longer-pdf",
         "excerpt",
         "implausible-reading",
