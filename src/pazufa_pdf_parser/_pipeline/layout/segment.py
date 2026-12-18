@@ -378,17 +378,17 @@ def _is_sidebar(left: list[Word], right: list[Word]) -> bool:
 def _items_beside(left: list[Word], right: list[Word]) -> list[float]:
     """Tops of the numbered left items a right block starts beside, as an agenda prints the time slot or speaking
     times of an item next to it (BW, BY Tagesordnung); smaller print there, so no size check. An item's next
-    line is indented past its number, unlike the line under a header "17. Wahlperiode"; a letterhead sidebar
-    runs on beside a numbered answer."""
+    line is indented past its number or starts the next item, unlike the line under a header "17. Wahlperiode";
+    a letterhead sidebar runs on beside a numbered answer."""
     aside, lines = build_lines(right), build_lines(left)
     starts = [
         a for above, a in zip([None, *aside], aside) if above is None or a.bbox.y0 - above.bbox.y1 > RUN_ON * a.size
     ]
     return [
         ln.bbox.y0
-        for ln, below in zip(lines, lines[1:])
+        for ln, below in zip(lines, [*lines[1:], None])
         if _ITEM_RE.fullmatch(ln.words[0].text)
-        and below.bbox.x0 > ln.words[0].bbox.x1
+        and (below is None or below.bbox.x0 > ln.words[0].bbox.x1 or _ITEM_RE.fullmatch(below.words[0].text))
         and any(_on_row(ln, a) for a in starts)
     ]
 

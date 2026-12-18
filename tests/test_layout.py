@@ -200,19 +200,21 @@ class TestSegmentation:
             (90, 430, 5.0, ["1.", "Begründung", "2.", "Aussprache"]),
             (70, 430, 5.0, ["Begründung", "Aussprache", "1.", "2."]),
             (90, 300, 11.0, ["1.", "2.", "Begründung", "Aussprache"]),
+            (None, 430, 5.0, ["1.", "Begründung", "2.", "Aussprache"]),
         ],
-        ids=["agenda-row-by-row", "header-number-sidebar-first", "wide-column-left-first"],
+        ids=["agenda-row-by-row", "header-number-sidebar-first", "wide-column-left-first", "one-line-items"],
     )
     def test_column_beside_numbered_items(self, indent, right_x, right_char_w, expected):
         # an agenda prints each item's speaking times beside it (#8); a number with the next line flush under
         # it is a header like "17. Wahlperiode", and a wide right column is a column of its own
         ws = []
         for y, number, title, aside in [
-            (100, "1.", "Antrag eins", "Begründung: 5 Min."),
-            (200, "2.", "Debatte", "Aussprache:"),
+            (100, "1.", "Antrag der Fraktion", "Begründung: 5 Min."),
+            (200, "2.", "Fragestunde – Drucksache 18/2", "Aussprache:"),
         ]:
             ws += words_for(70, y, number) + words_for(90, y, title)
-            ws += lines_block(indent, y + 13, ["mit einem längeren Titel der Fraktion", "– Drucksache 18/1"])
+            if indent:
+                ws += lines_block(indent, y + 13, ["mit einem längeren Titel der Fraktion", "– Drucksache 18/1"])
             ws += lines_block(right_x, y, [aside, "5 Min. je Fraktion"], char_w=right_char_w)
         region = self.seg(ws)
         fill_leaves(region, 1)
