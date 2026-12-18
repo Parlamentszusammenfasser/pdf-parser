@@ -219,6 +219,18 @@ class TestSegmentation:
         text = " ".join(b.raw_text for b in region.iter_blocks())
         assert [text.index(m) for m in expected] == sorted(text.index(m) for m in expected)
 
+    def test_sidebar_running_on_beside_a_numbered_item(self):
+        # a letterhead sidebar may run on beside the first numbered answer; an agenda's times start beside their item
+        ws = lines_block(70, 74, ["Bayerischer Landtag", "Maximilianeum", "81627 München"])
+        ws += words_for(70, 139, "Zu den Fragen nehme ich wie folgt Stellung:") + words_for(70, 165, "1.")
+        ws += lines_block(90, 165, ["Wie viele Stellen sind im Haushalt", "vorgesehen und besetzt?"])
+        sidebar = ["Bearbeiter: Huber", "Telefon 089 1234", "Telefax 089 1235", "Datum 12.03.2024", "Az. 1-2345"]
+        ws += lines_block(400, 74, [*sidebar, "Ihr Zeichen", "vom 1.3.2024", "Az. 9-8765"], size=8, leading=1.625)
+        region = self.seg(ws)
+        fill_leaves(region, 1)
+        text = " ".join(b.raw_text for b in region.iter_blocks())
+        assert text.index("Az. 9-8765") < text.index("Bayerischer")
+
     @pytest.mark.parametrize(
         "starts,columns",
         [((310, 310, 310), True), ((310, 313, 317), False), ((310, 310), False)],
