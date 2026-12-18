@@ -159,8 +159,12 @@ def detect_furniture(pages: list[Page]) -> dict[tuple[int, int], BlockKind]:
             for ln, key in zip(bands[pi][which], keys[pi][which], strict=True):
                 li = index[id(ln)]
                 if _SLASH_TOTAL.match(text := _squeeze(ln.text)):
-                    repeated = any(text in cells[which][pj] for pj in _near(pi, pages))
-                    found = BlockKind.PAGE_NUMBER if text in page.page_of_total else kind if repeated else None
+                    if text in page.page_of_total:
+                        found = BlockKind.PAGE_NUMBER
+                    elif any(text in cells[which][pj] for pj in _near(pi, pages)):
+                        found = kind
+                    else:
+                        found = None
                 elif is_page_number(ln.text):
                     found = BlockKind.PAGE_NUMBER
                 elif li == which == 0 and _is_one_off_header(pi, ln.text):
