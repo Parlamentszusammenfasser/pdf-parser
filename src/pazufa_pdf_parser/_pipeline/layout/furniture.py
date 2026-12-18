@@ -77,7 +77,6 @@ def mark_page_of_total(pages: list[Page], page_count: int) -> None:
         for n, total in rs:
             counted.setdefault(total, set()).add(n)
     for page, cs, rs in zip(pages, cells, readings, strict=True):
-        page.page_of_total = set()
         for cell in cs:
             if not (m := _SLASH_TOTAL.match(cell)) or (reading := (int(m[1]), int(m[2]))) not in rs:
                 continue
