@@ -9,7 +9,7 @@ from pazufa_pdf_parser import Format, PdfDocument, UnknownFormatError, parse, re
 from pazufa_pdf_parser._pipeline.render import available_formats, register_renderer
 from pdfgen import make_pdf, paragraph
 
-ALL_DOCS = ["letter", "bill", "email", "protocol", "judgment", "contract", "synopsis", "two_column"]
+ALL_DOCS = ["letter", "bill", "email", "protocol", "judgment", "contract", "synopsis", "two_column", "agenda"]
 
 
 def test_formats_registered():

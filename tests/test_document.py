@@ -27,7 +27,7 @@ from pazufa_pdf_parser import (
 from pazufa_pdf_parser._pipeline.api import pdf_date
 from pdfgen import make_pdf, paragraph
 
-ALL_DOCS = ["letter", "bill", "email", "protocol", "judgment", "contract", "synopsis", "two_column"]
+ALL_DOCS = ["letter", "bill", "email", "protocol", "judgment", "contract", "synopsis", "two_column", "agenda"]
 CET = timezone(timedelta(hours=1))
 
 

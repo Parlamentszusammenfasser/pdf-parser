@@ -310,12 +310,55 @@ def test_bw_protocol_toc_entries_joined():
     assert not re.search(r"[a-zäöüß]-\n\n[a-zäöüß]", toc)
 
 
-@pytest.mark.xfail(strict=True, reason="#8: speaking-time column read before the agenda items")
 def test_bw_agenda_order():
     txt = _txt("to-18-14-speaking-times.pdf")
     first_item = txt.index("1. Antrag der Fraktion der AfD")
     assert "Begründung:" not in txt[:first_item] and "Aussprache:" not in txt[:first_item]
-    assert txt.index("Begründung:") < txt.index("2. Aktuelle Debatte")  # TOP 1's own slot
+    # the 7 pt gutter beside TOP 7 and the two-line speaking times of TOP 5 still split the columns
+    assert "geschlechtsspezifischer und häuslicher Gewalt" in txt
+    assert "dem Land Rheinland-Pfalz und dem Saarland" in txt
+
+
+@pytest.mark.parametrize(
+    "name,item,times,next_item",
+    [
+        ("to-18-14-speaking-times.pdf", "1. Antrag der Fraktion", "Begründung: 5 Min.", "2. Aktuelle Debatte"),
+        ("to-18-14-speaking-times.pdf", "5. Zweite Beratung", "Allgemeine Aussprache:", "6. Erste Beratung"),
+        ("to-17-67-hinweis-box.pdf", "1. Große Anfrage", "Schlusswort: 5 Min.", "2. Zweite Beratung"),
+        ("to-17-100-sub-items.pdf", "2. a) Bericht", "Zu a):", "3. Antrag"),
+        ("to-17-135-29-items.pdf", "6. Wahl von Mitgliedern", "Offene Wahl", "7. Wahl der"),
+        ("to-17-135-29-items.pdf", "10. Erste Beratung", "Begründung durch die", "11. Erste Beratung"),
+        ("plenum-tagesordnung.pdf", "1. Aktuelle Stunde", "Beginn 9:00 Uhr", "2. Abstimmung"),
+    ],
+    ids=[
+        "bw-18-14-top-1",
+        "bw-18-14-top-5",
+        "bw-17-67",
+        "bw-17-100-sub-items",
+        "bw-17-135-wahl",
+        "bw-17-135-top-10",
+        "by",
+    ],
+)
+def test_agenda_times_follow_their_item(name, item, times, next_item):
+    # #8: an agenda's time and speaking-time column belongs to the item it starts beside
+    txt = _txt(name)
+    start = txt.index(item)
+    assert txt.index(times, start) < txt.index(next_item, start)
+
+
+@pytest.mark.parametrize(
+    "name,line",
+    [
+        ("to-17-135-29-items.pdf", "16. Beschlussempfehlung und Bericht des Ausschusses für"),
+        ("to-18-14-speaking-times.pdf", "11:05 bis 12:05 Uhr"),
+        ("to-18-14-speaking-times.pdf", "15:20 bis 15:50 Uhr"),
+    ],
+    ids=["item-atop-page", "time-slot-page-1", "time-slot-page-2"],
+)
+def test_bw_agenda_lines_at_page_edges_kept(name, line):
+    # pp. 4–7 of 17/135 start with items of the same wording; pp. 1–2 of 18/14 end with a time slot
+    assert line in _txt(name).splitlines()
 
 
 def test_bw_gesetzblatt_law_text():
@@ -411,9 +454,18 @@ def test_bottom_of_page_content_kept():
     assert sum(1 for b in d.blocks if b.kind.value == "footnote") >= 2
 
 
-def test_justified_line_stays_in_its_paragraph():
-    # a wide word gap below the sidebar's gutter is not a column pair of its own
-    assert "Portalen (bspw. UVP Portal, UVP- Verbund)" in _txt("letter-sidebar.pdf")
+@pytest.mark.parametrize(
+    "name,line",
+    [
+        ("letter-sidebar.pdf", "Portalen (bspw. UVP Portal, UVP- Verbund)"),
+        ("email-forwarded-with-statement.pdf", "auch auf weitere grundsätzliche Herausforderungen"),
+        ("drs-20-3769-synopsis.pdf", "c) Der bisherige Absatz 2 wird zu Absatz 3."),
+    ],
+    ids=["below-sidebar-gutter", "justified-email", "synopsis-cell"],
+)
+def test_justified_line_stays_in_its_paragraph(name, line):
+    # a wide word gap is no gutter, even where the words after it happen to line up with a column or tab stop
+    assert line in _txt(name)
 
 
 @pytest.mark.slow

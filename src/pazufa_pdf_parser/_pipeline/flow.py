@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import re
-
+from .layout.blocks import SALUTATION_RE
 from .model import Block, BlockKind, Document
 from .sanitize import is_line_structured, join_hyphenated
 
 _SENTENCE_END = tuple('.!?:;)“"»…')
-_SALUTATION_RE = re.compile(r"^\s*(Sehr geehrte[rs]?|Liebe[rs]?|Hallo|Guten Tag|Dear)\b", re.I)
 
 
 def merge_flow(doc: Document) -> int:
@@ -40,7 +38,7 @@ def merge_flow(doc: Document) -> int:
                 and min(prev.bbox.width, b.bbox.width) / max(prev.bbox.width, b.bbox.width, 1.0) >= 0.6
             )
             joined = None
-            if compatible and not _SALUTATION_RE.match(prev.text):
+            if compatible and not SALUTATION_RE.match(prev.text):
                 if not same_region:
                     joined = join_hyphenated(prev.text, b.text)
                 # inside one region only prose continues ("- Kläger -" / "gegen" must stay apart)

@@ -12,7 +12,7 @@ Source = sha256 file name in the full corpus.
 | drs-gesetzentwurf-blank-page.pdf | Gesetzentwurf with blank p2 | Drucksache number only in furniture; p3 header half in body ("Bayerischer Landtag", date); author list split mid-name ("Maximilian" / "Deisenhofer") | 29ee5c3b |
 | drs-staatsvertrag-bilingual-rotated-maps.pdf | Antrag der Staatsregierung, trimmed to pp. 1–3, 319–320, 326–327 of 328 | DE/CZ parallel columns; `/Rotate 90` map pages OCR'd to noise ("] =yg"); "Bundes - republik", "vollzieh enden" | 8c75ed85 |
 | ausschuss-tagesordnung.pdf | committee agenda, 2 p | running header "Ausschuss … Seite 2" left in body | 4c1864bf |
-| plenum-tagesordnung.pdf | plenary agenda, 23 p | time column ("anschließend ohne Aussprache", "Beratungszeit") read before/among the items, BY variant of #8 | 87ed7f58 |
+| plenum-tagesordnung.pdf | plenary agenda, 23 p | time column ("anschließend ohne Aussprache", "Beratungszeit") read after its item (#8); TOP 3's "Beratungszeit" box lands inside its text | 87ed7f58 |
 | protokollauszug.pdf | Protokollauszug, most common type (291×), 2 p | speaker list p1; "Protokollauszug 16. Plenum …" header stays in body | c4b4aba1 |
 | plenarprotokoll-page.pdf | full plenary protocol page | running header "Protokoll 19/49 … 5513" stays in body | 57ae5ac1 |
 | gvbl-landscape-tables.pdf | GVBl (InDesign), ToC, landscape pp. 17–19 | landscape pages auto-rotated; table headers scrambled ("2. Se- 3. Se- … mester mester"); rotated pages: header, footer and page number beside the table are furniture | 5bd18ddb |

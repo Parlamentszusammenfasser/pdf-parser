@@ -53,6 +53,13 @@ class TestText:
         # the column paragraph is reflowed into one line
         assert "Die erste Spalte beginnt mit einem Satz, der über mehrere Zeilen läuft" in txt
 
+    def test_agenda_speaking_times_follow_their_item(self, parsed):
+        # #8: the speaking-time column is no letter sidebar read first, and the 7 pt gap beside item 3 splits it
+        txt = render(parsed["agenda"], "txt")
+        marks = ["1. Antrag", "Begründung: 5 Min.", "2. Aktuelle", "10 Min.", "3. Erste", "geschlechtsspezifischer"]
+        assert [txt.index(m) for m in marks] == sorted(txt.index(m) for m in marks)
+        assert txt.index("geschlechtsspezifischer") < txt.index("Begründung durch die Regierung")
+
 
 class TestRobustness:
     def test_bytes_path_and_fileobj_inputs(self, tmp_path, letter_pdf):

@@ -71,6 +71,11 @@ class TestSegmentation:
     def seg(self, words, w=595, h=842):
         return Segmenter(w, h).segment(words)
 
+    def text(self, words):
+        region = self.seg(words)
+        fill_leaves(region, 1)
+        return " ".join(b.raw_text for b in region.iter_blocks())
+
     def test_single_column_is_one_leaf(self):
         region = self.seg(lines_block(70, 100, PROSE))
         assert region.kind is RegionKind.LEAF
@@ -99,8 +104,6 @@ class TestSegmentation:
         region = self.seg(left + right)
         cols = [r for r in region.iter_regions() if r.kind is RegionKind.COLUMNS]
         assert cols, "columns expected"
-        from pazufa_pdf_parser._pipeline.layout.blocks import fill_leaves
-
         fill_leaves(region, 1)
         text = " ".join(b.raw_text for b in region.iter_blocks())
         assert text.index("linke Spalte Zeile vier") < text.index("rechte Spalte Zeile eins")
@@ -158,8 +161,6 @@ class TestSegmentation:
         region = self.seg(address + sidebar + body)
         cols = [r for r in region.iter_regions() if r.kind is RegionKind.COLUMNS]
         assert cols and cols[0].aside_first
-        from pazufa_pdf_parser._pipeline.layout.blocks import fill_leaves
-
         fill_leaves(region, 1)
         order = [b.raw_text.split("\n")[0] for b in region.iter_blocks()]
         assert order[0].startswith("Verband")  # sidebar first
@@ -194,6 +195,56 @@ class TestSegmentation:
         cols = [r for r in region.iter_regions() if r.kind is RegionKind.COLUMNS]
         assert cols and cols[0].aside_first is aside
 
+    @pytest.mark.parametrize(
+        "indent,right_x,right_char_w,expected",
+        [
+            (90, 430, 5.0, ["1.", "Begründung", "2.", "Aussprache"]),
+            (70, 430, 5.0, ["Begründung", "Aussprache", "1.", "2."]),
+            (90, 300, 11.0, ["1.", "2.", "Begründung", "Aussprache"]),
+            (None, 430, 5.0, ["1.", "Begründung", "2.", "Aussprache"]),
+        ],
+        ids=["agenda-row-by-row", "header-number-sidebar-first", "wide-column-left-first", "one-line-items"],
+    )
+    def test_column_beside_numbered_items(self, indent, right_x, right_char_w, expected):
+        # an agenda prints each item's speaking times beside it (#8); a number with the next line flush under
+        # it is a header like "17. Wahlperiode", and a wide right column is a column of its own
+        ws = []
+        for y, number, title, aside in [
+            (100, "1.", "Antrag der Fraktion", "Begründung: 5 Min."),
+            (200, "2.", "Fragestunde – Drucksache 18/2", "Aussprache:"),
+        ]:
+            ws += words_for(70, y, number) + words_for(90, y, title)
+            if indent:
+                ws += lines_block(indent, y + 13, ["mit einem längeren Titel der Fraktion", "– Drucksache 18/1"])
+            ws += lines_block(right_x, y, [aside, "5 Min. je Fraktion"], char_w=right_char_w)
+        text = self.text(ws)
+        assert [text.index(m) for m in expected] == sorted(text.index(m) for m in expected)
+
+    def test_sidebar_running_on_beside_a_numbered_item(self):
+        # a letterhead sidebar may run on beside the first numbered answer; an agenda's times start beside their item
+        ws = lines_block(70, 74, ["Bayerischer Landtag", "Maximilianeum", "81627 München"])
+        ws += words_for(70, 139, "Zu den Fragen nehme ich wie folgt Stellung:") + words_for(70, 165, "1.")
+        ws += lines_block(90, 165, ["Wie viele Stellen sind im Haushalt", "vorgesehen und besetzt?"])
+        sidebar = ["Bearbeiter: Huber", "Telefon 089 1234", "Telefax 089 1235", "Datum 12.03.2024", "Az. 1-2345"]
+        ws += lines_block(400, 74, [*sidebar, "Ihr Zeichen", "vom 1.3.2024", "Az. 9-8765"], size=8, leading=1.625)
+        text = self.text(ws)
+        assert text.index("Az. 9-8765") < text.index("Bayerischer")
+
+    @pytest.mark.parametrize(
+        "starts,columns",
+        [((310, 310, 310), True), ((310, 313, 317), False), ((310, 310), False)],
+        ids=["tab-stop", "ragged", "two-lines"],
+    )
+    def test_gutter_narrower_than_an_em_before_a_tab_stop(self, starts, columns):
+        # the cells of a borderless Word table lie only their padding apart (Tagesordnung 18/14); the word after
+        # a wide space in justified text starts anywhere, in two lines at the same x by chance (BY e-mail sample)
+        ws = []
+        for i, (end, start) in enumerate(zip((303, 302, 304), starts)):
+            y = 100 + 11 * i  # touching lines: one strip
+            ws += [Word("links", BBox(70, y, end, y + 10), size=10)] + words_for(start, y, "rechts Zeile")
+        region = self.seg(ws)
+        assert any(r.kind is RegionKind.COLUMNS for r in region.iter_regions()) is columns
+
     def test_synopsis_detection(self):
         txt = [
             "Artikel 1 Änderung des Stiftungsgesetzes",
@@ -204,8 +255,6 @@ class TestSegmentation:
         right = list(txt)
         right[3] = "die Wörter gestrichen. (unverändert)"
         region = self.seg(lines_block(60, 100, txt) + lines_block(320, 100, right))
-        from pazufa_pdf_parser._pipeline.layout.blocks import fill_leaves
-
         fill_leaves(region, 1)
         detect_synopsis(region, lambda r: " ".join(b.raw_text for b in r.iter_blocks()))
         assert any(r.synopsis for r in region.iter_regions())
@@ -230,8 +279,6 @@ class TestSegmentation:
             ],
         )
         region = self.seg(left + right)
-        from pazufa_pdf_parser._pipeline.layout.blocks import fill_leaves
-
         fill_leaves(region, 1)
         detect_synopsis(region, lambda r: " ".join(b.raw_text for b in r.iter_blocks()))
         assert not any(r.synopsis for r in region.iter_regions())
@@ -341,6 +388,21 @@ class TestBlocks:
         blocks = split_blocks(build_lines(lines_block(70, 100, texts)), 1)
         assert "".join(b.kind.name[0] for b in blocks) == kinds
 
+    @pytest.mark.parametrize(
+        "lead,blocks",
+        [
+            (["Sehr geehrter Herr Staatsminister,"], 2),
+            (["Sehr geehrter Herr Dr. Lohner,", "sehr geehrte Damen und Herren,"], 2),
+            (["Liebe Kolleginnen und Kollegen, uns kann nicht egal sein, dass die Jugendlichen im Netz,"], 1),
+        ],
+        ids=["salutation", "two-salutations", "speech-line"],
+    )
+    def test_salutation_stands_alone(self, lead, blocks):
+        # the body may follow a letter's salutation at the leading (BY letter-image-letterhead-ocr-merge); a speech
+        # runs on past a line that starts like one (Plenarprotokoll 18/10)
+        lines = build_lines(lines_block(70, 100, [*lead, *PROSE[:2]]))
+        assert len(split_blocks(lines, 1)) == blocks
+
     def test_wrapped_date_is_not_list_item(self):
         lines = build_lines(
             lines_block(70, 100, ["Der Ausschuss hat in seiner Sitzung am", "17. Juli 2025 beraten und beschlossen."])
@@ -443,6 +505,23 @@ class TestFurniture:
             self.page(2, "Landtag – 20. Wahlperiode Drucksache 20/3769"),
         ]
         assert len(detect_furniture(pages)) == 2
+
+    @pytest.mark.parametrize(
+        "header,repeats",
+        [
+            ("{}. Beschlussempfehlung und Bericht des Ausschusses für", False),
+            ("9:{} bis 10:15 Uhr", False),
+            ("17. Wahlperiode – Landtag von Baden-Württemberg", True),
+            ("{} Landtag von Bayern – 18. Wahlperiode", True),
+        ],
+        ids=["agenda-items", "time-slots", "same-number", "page-number"],
+    )
+    def test_numbered_line_atop_each_page(self, header, repeats):
+        # BW Tagesordnung 17/135 starts pp. 4–7 with items 16, 19, 23, 26 of the same wording, 18/14 ends pp. 1–2
+        # with a time slot; a running header keeps its number or counts the pages
+        pages = [self.page(i, header.format(3 * i + 13)) for i in range(1, 5)]
+        headers = [k for k in detect_furniture(pages).values() if k is BlockKind.HEADER]
+        assert len(headers) == (4 if repeats else 0)
 
     def test_single_page_keeps_header(self):
         pages = [self.page(1, "Einmaliger Briefkopf der Firma")]

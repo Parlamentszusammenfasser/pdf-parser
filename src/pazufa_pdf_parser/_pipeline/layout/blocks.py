@@ -28,6 +28,7 @@ _DATE_LIKE_RE = re.compile(
 )
 WORD_GAP = 1.5  # of a line height: the halves of a word broken over two lines lie closer than this
 _END_PUNCT = tuple(".:;!?")
+SALUTATION_RE = re.compile(r"^\s*(Sehr geehrte[rs]?|Liebe[rs]?|Hallo|Guten Tag|Dear)\b", re.I)
 _HYPHENATED_END_RE = re.compile(rf"[a-zäöüß][{HYPHENS}]$")
 _LOWER_START_RE = re.compile(r"[a-zäöüß]")
 
@@ -59,6 +60,10 @@ def run_in_label(line: Line) -> int:
         if w.text.endswith(":"):
             return i + 1 if i + 1 < len(words) and not words[i + 1].bold else 0
     return 0
+
+
+def _salutation(line: Line) -> bool:
+    return bool(SALUTATION_RE.match(line.text)) and line.text.rstrip().endswith(",")
 
 
 def _is_ocr(line: Line) -> bool:
@@ -137,6 +142,8 @@ def split_blocks(lines: list[Line], page: int, region_id: str = "", short_paragr
                 brk = True
             elif short and ends and nxt.bbox.x0 > cur.bbox.x0 + 0.8 * size:
                 brk = True  # first-line indent after a short closing line
+            elif short and _salutation(cur) and not _salutation(nxt):
+                brk = True  # the body may follow "Sehr geehrter Herr Staatsminister," at the leading
         if brk:
             blocks.append([nxt])
         else:

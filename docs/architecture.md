@@ -39,7 +39,8 @@ numbers are found by fuzzy repetition across the 40 nearest pages (`furniture.py
 upright, text upright on the paper beyond the body is its header, footer or page number. Each page
 is split by a recursive XY-cut (`segment.py`), which handles letter sidebars,
 multi-column text and two-column synopses without splitting tables or list
-markers into columns. A table drawn with border lines is cut at them instead:
+markers into columns. A narrow column beside numbered agenda items is read row
+by row, each item before its speaking times. A table drawn with border lines is cut at them instead:
 row by row, each cell whole, a row of one-line cells kept as one line. Lines become blocks on changes in pitch, font,
 indentation, list markers and bold run-in labels; headings come from font
 statistics.

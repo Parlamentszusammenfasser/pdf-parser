@@ -10,6 +10,7 @@ whitespace: first between rows, then between the cells of a row.
 
 from __future__ import annotations
 
+import re
 from bisect import bisect
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -26,6 +27,11 @@ RUN_ON = 1.0  # of the body size: the lines of one paragraph or cell lie closer 
 # a page-high Word table drawn twice (stroke and fill, Drs. 18/623) has ~1000 border pieces; far more is a
 # drawing, like the hatching of a Bebauungsplan map
 MAX_RULES = 3000
+# of the min gutter: the cells of a borderless Word table lie only their padding apart (BW Tagesordnung 18/14)
+TAB_GUTTER = 0.5
+TAB_LINES = 3  # lines on the page going on at one x after a wide gap make it a tab stop
+TAB_ALIGN = 1.0  # pt; the lines of one table cell start this close to its left edge
+_ITEM_RE = re.compile(r"\d{1,3}\.")
 
 Interval = tuple[float, float]
 
@@ -33,8 +39,6 @@ Interval = tuple[float, float]
 @dataclass
 class _Strip:
     words: list[Word]
-    x0: float
-    x1: float
     free: list[Interval]  # x-intervals not covered by any word (inside page bounds)
 
 
@@ -47,14 +51,6 @@ class _Group:
     @property
     def words(self) -> list[Word]:
         return [w for s in self.strips for w in s.words]
-
-    @property
-    def x0(self) -> float:
-        return min(s.x0 for s in self.strips)
-
-    @property
-    def x1(self) -> float:
-        return max(s.x1 for s in self.strips)
 
 
 def _union(intervals: list[Interval]) -> list[Interval]:
@@ -101,6 +97,7 @@ class Segmenter:
         self.page_height = page_height
         self.body_size = body_size
         self.rules = _table_rules(list(rules))
+        self.tab_starts: list[float] = []  # x of the page's words that follow a wide gap in their line
 
     # ------------------------------------------------------------------ helpers
     def _min_gutter(self, words: list[Word]) -> float:
@@ -125,20 +122,29 @@ class Segmenter:
         return strips
 
     def _strip(self, words: list[Word]) -> _Strip:
-        cov = _union([(w.bbox.x0, w.bbox.x1) for w in words])
-        return _Strip(words, cov[0][0], cov[-1][1], _complement(cov, 0.0, self.page_width))
+        return _Strip(words, _complement(_union([(w.bbox.x0, w.bbox.x1) for w in words]), 0.0, self.page_width))
 
-    def _interior(self, free: list[Interval], x0: float, x1: float, min_w: float) -> list[Interval]:
-        return [(a, b) for a, b in free if a > x0 and b < x1 and b - a >= min_w]
+    def _interior(self, free: list[Interval], words: list[Word], min_w: float) -> list[Interval]:
+        """The gaps between the words at least ``min_w`` wide, or half that before a tab stop splitting columns."""
+        x0, x1 = min(w.bbox.x0 for w in words), max(w.bbox.x1 for w in words)
+
+        def wide(a: float, b: float) -> bool:
+            if b - a >= min_w:
+                return True
+            if b - a < TAB_GUTTER * min_w or not self._tab_stop(b):
+                return False
+            return _flush_at(words, b) and self._accept_columns(words, (a, b))
+
+        return [(a, b) for a, b in free if a > x0 and b < x1 and wide(a, b)]
 
     def _group(self, strips: list[_Strip], min_w: float) -> list[_Group]:
         groups: list[_Group] = []
         for s in strips:
-            own = self._interior(s.free, s.x0, s.x1, min_w)
+            own = self._interior(s.free, s.words, min_w)
             g = groups[-1] if groups else None
             if g is not None and g.columns:
                 free = _intersect(g.free, s.free)
-                gutters = self._interior(free, min(g.x0, s.x0), max(g.x1, s.x1), min_w)
+                gutters = self._interior(free, g.words + s.words, min_w)
                 if gutters and not self._new_columns(s, own, gutters):
                     g.strips.append(s)
                     g.free = free
@@ -154,7 +160,11 @@ class Segmenter:
         number "1" right of the body, so the margin gap left of it would take in the two-column footer."""
         if not own or _intersect(gutters, own):
             return False
-        return self._accept_columns(s.words, max(own, key=lambda iv: iv[1] - iv[0]))
+        return self._accept_columns(s.words, _widest(own))
+
+    def _tab_stop(self, x: float) -> bool:
+        """Lines on the page go on at ``x`` after a wide gap: the right column of a borderless table."""
+        return sum(abs(s - x) <= TAB_ALIGN for s in self.tab_starts) >= TAB_LINES
 
     def _accept_columns(self, words: list[Word], gap: Interval) -> bool:
         lines = build_lines(words)
@@ -181,6 +191,7 @@ class Segmenter:
 
     # ------------------------------------------------------------------ main
     def segment(self, words: list[Word]) -> Region:
+        self.tab_starts = _tab_starts(words, TAB_GUTTER * self._min_gutter(words))
         region = self._segment(words, 0)
         _assign_ids(region, "r")
         return region
@@ -251,9 +262,9 @@ class Segmenter:
         for g in self._group(strips, min_w):
             gap = None
             if g.columns:
-                gaps = self._interior(g.free, g.x0, g.x1, min_w)
+                gaps = self._interior(g.free, g.words, min_w)
                 if gaps:
-                    cand = max(gaps, key=lambda iv: iv[1] - iv[0])
+                    cand = _widest(gaps)
                     if self._accept_columns(g.words, cand):
                         gap = cand
             if gap is None and decided and decided[-1][1] is None:
@@ -263,19 +274,29 @@ class Segmenter:
         return _absorb_one_sided(decided)
 
     def _split_at_gutter(self, words: list[Word], gap: Interval | None, depth: int) -> Region:
-        if gap is not None:
-            mid = (gap[0] + gap[1]) / 2
-            left = [w for w in words if w.bbox.cx < mid]
-            right = [w for w in words if w.bbox.cx >= mid]
-            if left and right:
-                region = Region(
-                    RegionKind.COLUMNS,
-                    BBox.enclosing(w.bbox for w in words),
-                    children=[self._segment(left, depth + 1), self._segment(right, depth + 1)],
-                )
-                region.aside_first = _is_sidebar(left, right)
-                return region
-        return self._leaf(words)
+        if gap is None:
+            return self._leaf(words)
+        mid = (gap[0] + gap[1]) / 2
+        left, right = _sides(words, mid)
+        if not (left and right):
+            return self._leaf(words)
+        if not _is_sidebar(left, right):
+            return self._columns(left, right, depth)
+        if not (items := _items_beside(left, right)):
+            return self._columns(left, right, depth, aside_first=True)
+        # an agenda's time and speaking-time column belongs to the item it starts beside: read row by row
+        rows = _split_at(words, items, lambda w: w.bbox.cy)
+        return _stack([self._columns(*_sides(row, mid), depth) for row in rows])
+
+    def _columns(self, left: list[Word], right: list[Word], depth: int, aside_first: bool = False) -> Region:
+        if not (left and right):
+            return self._segment(left or right, depth + 1)
+        return Region(
+            RegionKind.COLUMNS,
+            BBox.enclosing(w.bbox for w in left + right),
+            children=[self._segment(left, depth + 1), self._segment(right, depth + 1)],
+            aside_first=aside_first,
+        )
 
 
 def _table_rules(rules: list[BBox]) -> list[BBox]:
@@ -315,6 +336,15 @@ def _split_at(words: list[Word], cuts: list[float], centre: Callable[[Word], flo
     return [p for p in parts if p]
 
 
+def _widest(gaps: list[Interval]) -> Interval:
+    return max(gaps, key=lambda iv: iv[1] - iv[0])
+
+
+def _sides(words: list[Word], x: float) -> tuple[list[Word], list[Word]]:
+    """The words left and right of ``x``, by their centre."""
+    return [w for w in words if w.bbox.cx < x], [w for w in words if w.bbox.cx >= x]
+
+
 def _stack(children: list[Region]) -> Region:
     if len(children) == 1:
         return children[0]
@@ -334,8 +364,52 @@ def _is_sidebar(left: list[Word], right: list[Word]) -> bool:
     return not (paired and all(_same_row(a, b) for a, b in zip(lines, aside)))
 
 
+def _items_beside(left: list[Word], right: list[Word]) -> list[float]:
+    """Tops of the numbered left items a right block starts beside, as an agenda prints the time slot or speaking
+    times of an item next to it (BW, BY Tagesordnung); smaller print there, so no size check. A letterhead sidebar
+    runs on beside a numbered answer."""
+    lines, starts = build_lines(left), _block_starts(build_lines(right))
+    return [
+        ln.bbox.y0
+        for ln, below in zip(lines, [*lines[1:], None])
+        if _opens_item(ln, below) and any(_on_row(ln, s) for s in starts)
+    ]
+
+
+def _opens_item(line: Line, below: Line | None) -> bool:
+    """``line`` starts with an item number, and the next line is indented past it or starts the next item, unlike
+    the line under a header "17. Wahlperiode"."""
+    number = line.words[0]
+    if not _ITEM_RE.fullmatch(number.text):
+        return False
+    return below is None or below.bbox.x0 > number.bbox.x1 or bool(_ITEM_RE.fullmatch(below.words[0].text))
+
+
+def _block_starts(lines: list[Line]) -> list[Line]:
+    """The lines set apart from the line above by more than the leading."""
+    return [b for a, b in zip([None, *lines], lines) if a is None or b.bbox.y0 - a.bbox.y1 > RUN_ON * b.size]
+
+
+def _flush_at(words: list[Word], x: float) -> bool:
+    """Every line right of ``x`` starts there, as in a table cell; in justified text the word after a wide
+    space starts anywhere (Synopse Drs. 20/3769)."""
+    starts = [ln.bbox.x0 for ln in build_lines([w for w in words if w.bbox.x0 >= x - TAB_ALIGN])]
+    return len(starts) > 1 and all(abs(s - x) <= TAB_ALIGN for s in starts)
+
+
+def _tab_starts(words: list[Word], gap: float) -> list[float]:
+    """x of the words that follow a gap of at least ``gap`` in their line."""
+    return [
+        w.bbox.x0 for ln in build_lines(words) for v, w in zip(ln.words, ln.words[1:]) if w.bbox.x0 - v.bbox.x1 >= gap
+    ]
+
+
 def _same_row(a: Line, b: Line) -> bool:
-    return abs(a.bbox.cy - b.bbox.cy) < ROW_TOLERANCE * a.bbox.height and abs(a.size - b.size) < 0.15 * a.size
+    return _on_row(a, b) and abs(a.size - b.size) < 0.15 * a.size
+
+
+def _on_row(a: Line, b: Line) -> bool:
+    return abs(a.bbox.cy - b.bbox.cy) < ROW_TOLERANCE * a.bbox.height
 
 
 def _fits(words: list[Word], gap: Interval) -> bool:
