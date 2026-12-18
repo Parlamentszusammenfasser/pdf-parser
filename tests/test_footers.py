@@ -437,7 +437,7 @@ def _numbered(count, rows):
 )
 def test_number_cell_in_the_body_is_no_page_number(pages, row, printed, first_page):
     # the next page's number or a header year would continue the row's number; an "N/M" counts no page of a total
-    # larger than the PDF (#49)
+    # larger than the PDF unless most pages read it (#49)
     d = parse(make_pdf(pages), replace(NO_OCR, first_page=first_page))
     assert [p.printed_page for p in d.pages] == printed
     assert any(row in p.text() for p in d.pages)
@@ -515,6 +515,8 @@ def _letter(sep, word="Seite"):
             1,
             [str(n) for n in range(1, 13)],
         ),
+        # a scrape missing its last page still counts the pages it has
+        ([body(200) + _band(280, 790, f"{n}/10") for n in range(1, 10)], 1, [str(n) for n in range(1, 10)]),
     ],
     ids=[
         "letter-von",
@@ -530,6 +532,7 @@ def _letter(sep, word="Seite"):
         "one-page-range",
         "lone-von",
         "header-cell-of-the-same-total",
+        "pdf-missing-its-last-page",
     ],
 )
 def test_page_of_total(pages, first_page, printed):

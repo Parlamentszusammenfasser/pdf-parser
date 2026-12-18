@@ -59,9 +59,9 @@ def counts_page(text: str, page: Page) -> bool:
 
 def mark_page_of_total(pages: list[Page], page_count: int) -> None:
     """Set ``page_of_total`` from the last cell of each band line and of each margin line found so far (a
-    sideways page's). "17/1076" is as much Drucksache 17/1076 as page 17 of 1076: it counts a page when the
-    PDF holds M pages and it is "1/1", reads its own PDF page, or another "N/M" or "Seite N/M" counts the same
-    total on another page."""
+    sideways page's). "17/1076" is as much Drucksache 17/1076 as page 17 of 1076: it counts a page when N is
+    one of the PDF's pages and it is "1/1", reads its own PDF page, or another "N/M" or "Seite N/M" counts the same
+    total on another page; a total beyond the PDF's pages needs most pages counted."""
     # shortcut: a date "03/24" on page 3 and "11/24" on page 11 of a 30-page PDF still count pages; check that
     # N advances with the PDF page once such a document turns up
     cells = [_band_cells(p) for p in pages]
@@ -81,7 +81,10 @@ def mark_page_of_total(pages: list[Page], page_count: int) -> None:
         for cell in cs:
             if not (m := _SLASH_TOTAL.match(cell)) or (reading := (int(m[1]), int(m[2]))) not in rs:
                 continue
-            if _own(reading, page, page_count) or counted[reading[1]] != {reading[0]}:
+            ns = counted[reading[1]]
+            # a scrape missing its last pages numbers most of them; dates "03/2023", "11/2023" number two
+            fits = reading[1] <= page_count or 2 * len(ns) > len(pages)
+            if _own(reading, page, page_count) or (ns != {reading[0]} and fits):
                 page.page_of_total.add(cell)
 
 
@@ -91,12 +94,13 @@ def _own(reading: tuple[int, int], page: Page, page_count: int) -> bool:
 
 
 def _plausible(cells: list[str], page_count: int) -> set[tuple[int, int]]:
-    """The plausible (N, M) a page's cells count, any form: 1 <= N <= M <= the PDF's pages."""
+    """The plausible (N, M) a page's cells count, any form: N is one of the PDF's pages and N <= M; M may
+    exceed them, as in a scrape missing its last pages."""
     found: set[tuple[int, int]] = set()
     for cell in cells:
         if r := _ANY_TOTAL.match(cell):
             n, total = int(r[1]), int(r[2])
-            if 1 <= n <= total <= page_count:
+            if 1 <= n <= min(total, page_count):
                 found.add((n, total))
     return found
 
