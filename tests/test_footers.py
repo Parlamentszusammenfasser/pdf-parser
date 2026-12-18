@@ -446,7 +446,7 @@ def _numbered(count, rows):
         "year-beside-a-year-header",
         "drucksache-beside-its-page-number",
         "dates-sharing-a-year",
-        "drucksache-reading-its-pdf-page",
+        "drucksache-past-its-total",
     ],
 )
 def test_number_cell_in_the_body_is_no_page_number(pages, row, printed, first_page):
