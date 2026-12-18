@@ -239,9 +239,21 @@ def test_scoring_helpers():
         (["Ausgegeben: 25.6.2021 1"], False),
         ([""], False),
         (["zu Drucksache\t1/4711"], False),
+        (["zu Drucksache\t1 / 4711"], False),  # OCR spaces the slash
         (["Musterverband e.V.\t1/3"], True),
     ],
-    ids=["closing-cell", "lone", "other-page", "table", "number-row", "no-tab", "empty", "drucksache", "of-total"],
+    ids=[
+        "closing-cell",
+        "lone",
+        "other-page",
+        "table",
+        "number-row",
+        "no-tab",
+        "empty",
+        "drucksache",
+        "drucksache-spaced",
+        "of-total",
+    ],
 )
 def test_zone_page_number(lines, numbered):
     from pazufa_pdf_parser._pipeline.layout.furniture import mark_page_of_total
