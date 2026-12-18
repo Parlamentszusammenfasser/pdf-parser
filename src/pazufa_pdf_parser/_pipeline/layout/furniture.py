@@ -25,9 +25,9 @@ _PAGE_NUMBER_RES = [
 ]
 _ROMAN_VALUES = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100}
 # on squeezed text: "2/5" is also Drucksache 2/5, while "2 von 5" only ever counts pages
-_PAGE_OF_TOTAL = re.compile(r"^(\d{1,4})/(\d{1,4})$")
-# what confirms it, also "Seite2von5": a letter counts "1/3", then "Seite 2 von 3"
-_ANY_PAGE_OF_TOTAL = re.compile(rf"^(?:{_PAGE_WORD})?(\d{{1,4}})(?:/|von|of)(\d{{1,4}})\.?$", re.I)
+_SLASH_TOTAL = re.compile(r"^(\d{1,4})/(\d{1,4})$")
+# any squeezed form that confirms one: a letter counts "1/3", then "Seite 2 von 3" ("Seite2von3")
+_ANY_TOTAL = re.compile(rf"^(?:{_PAGE_WORD})?(\d{{1,4}})(?:/|von|of)(\d{{1,4}})\.?$", re.I)
 _PAGE_WORD_NUMBER = re.compile(rf"\b{_PAGE_WORD}\s*(\d{{1,4}})\b", re.I)  # "… | Seite 1 von 2" in a header
 # page 1 masthead ending in the document's own number: "Landtag von Baden-Württemberg<tab>Drucksache 17 / 273"
 _MASTHEAD = re.compile(r"(^|\t(\d{1,2}\.\d{1,2}\.\d{4} )?)(Drucksache|Plenarprotokoll) \d+ ?/ ?\d+$")
@@ -53,7 +53,7 @@ def page_number_value(text: str) -> int | None:
 def counts_page(text: str, page: Page) -> bool:
     """A page-number text that counts this page; "N/M" only when ``mark_page_of_total`` found it does, so only
     in the top or bottom band or a sideways page's margin."""
-    return is_page_number(text) and (not _PAGE_OF_TOTAL.match(t := _squeeze(text)) or t in page.page_of_total)
+    return is_page_number(text) and (not _SLASH_TOTAL.match(t := _squeeze(text)) or t in page.page_of_total)
 
 
 def mark_page_of_total(pages: list[Page], page_count: int) -> None:
@@ -66,13 +66,13 @@ def mark_page_of_total(pages: list[Page], page_count: int) -> None:
     cells = [_band_cells(p) for p in pages]
     counted: dict[int, dict[int, set[int]]] = {}  # total -> N -> indices of the pages reading N of it
     for i, cs in enumerate(cells):
-        for r in filter(None, map(_ANY_PAGE_OF_TOTAL.match, cs)):
+        for r in filter(None, map(_ANY_TOTAL.match, cs)):
             if 1 <= (n := int(r[1])) <= (total := int(r[2])) <= page_count:
                 counted.setdefault(total, {}).setdefault(n, set()).add(i)
     for i, page in enumerate(pages):
         page.page_of_total = set()
         for cell in cells[i]:
-            if not (m := _PAGE_OF_TOTAL.match(cell)):
+            if not (m := _SLASH_TOTAL.match(cell)):
                 continue
             n, total = int(m[1]), int(m[2])
             by_n = counted.get(total, {})
@@ -150,7 +150,7 @@ def detect_furniture(pages: list[Page]) -> dict[tuple[int, int], BlockKind]:
             others = [keys[pj][which] for pj in _window(pi, len(pages)) if pj != pi]
             for ln, key in zip(bands[pi][which], keys[pi][which], strict=True):
                 li = index[id(ln)]
-                if _PAGE_OF_TOTAL.match(text := _squeeze(ln.text)):
+                if _SLASH_TOTAL.match(text := _squeeze(ln.text)):
                     repeated = any(text in cells[which][pj] for pj in _near(pi, pages))
                     found = BlockKind.PAGE_NUMBER if text in page.page_of_total else kind if repeated else None
                 elif is_page_number(ln.text):
