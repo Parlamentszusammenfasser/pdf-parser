@@ -38,8 +38,6 @@ Interval = tuple[float, float]
 @dataclass
 class _Strip:
     words: list[Word]
-    x0: float
-    x1: float
     free: list[Interval]  # x-intervals not covered by any word (inside page bounds)
 
 
@@ -52,14 +50,6 @@ class _Group:
     @property
     def words(self) -> list[Word]:
         return [w for s in self.strips for w in s.words]
-
-    @property
-    def x0(self) -> float:
-        return min(s.x0 for s in self.strips)
-
-    @property
-    def x1(self) -> float:
-        return max(s.x1 for s in self.strips)
 
 
 def _union(intervals: list[Interval]) -> list[Interval]:
@@ -131,8 +121,7 @@ class Segmenter:
         return strips
 
     def _strip(self, words: list[Word]) -> _Strip:
-        cov = _union([(w.bbox.x0, w.bbox.x1) for w in words])
-        return _Strip(words, cov[0][0], cov[-1][1], _complement(cov, 0.0, self.page_width))
+        return _Strip(words, _complement(_union([(w.bbox.x0, w.bbox.x1) for w in words]), 0.0, self.page_width))
 
     def _interior(self, free: list[Interval], words: list[Word], min_w: float) -> list[Interval]:
         """The gaps between the words at least ``min_w`` wide, or half that before a tab stop splitting columns."""
