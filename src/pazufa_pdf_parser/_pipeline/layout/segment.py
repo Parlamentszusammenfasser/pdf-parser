@@ -282,8 +282,7 @@ class Segmenter:
         if gap is None:
             return self._leaf(words)
         mid = (gap[0] + gap[1]) / 2
-        left = [w for w in words if w.bbox.cx < mid]
-        right = [w for w in words if w.bbox.cx >= mid]
+        left, right = _sides(words, mid)
         if not (left and right):
             return self._leaf(words)
         if not _is_sidebar(left, right):
@@ -292,20 +291,17 @@ class Segmenter:
             return self._columns(left, right, depth, aside_first=True)
         # an agenda's time and speaking-time column belongs to the item it starts beside: read row by row
         rows = _split_at(words, items, lambda w: w.bbox.cy)
-        return _stack(
-            [self._columns([w for w in r if w.bbox.cx < mid], [w for w in r if w.bbox.cx >= mid], depth) for r in rows]
-        )
+        return _stack([self._columns(*_sides(row, mid), depth) for row in rows])
 
     def _columns(self, left: list[Word], right: list[Word], depth: int, aside_first: bool = False) -> Region:
         if not (left and right):
             return self._segment(left or right, depth + 1)
-        region = Region(
+        return Region(
             RegionKind.COLUMNS,
             BBox.enclosing(w.bbox for w in left + right),
             children=[self._segment(left, depth + 1), self._segment(right, depth + 1)],
+            aside_first=aside_first,
         )
-        region.aside_first = aside_first
-        return region
 
 
 def _table_rules(rules: list[BBox]) -> list[BBox]:
@@ -343,6 +339,11 @@ def _split_at(words: list[Word], cuts: list[float], centre: Callable[[Word], flo
     for w in words:
         parts[bisect(cuts, centre(w))].append(w)
     return [p for p in parts if p]
+
+
+def _sides(words: list[Word], x: float) -> tuple[list[Word], list[Word]]:
+    """The words left and right of ``x``, by their centre."""
+    return [w for w in words if w.bbox.cx < x], [w for w in words if w.bbox.cx >= x]
 
 
 def _stack(children: list[Region]) -> Region:
