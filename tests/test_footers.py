@@ -492,6 +492,11 @@ def test_page_of_total_cell_beside_sideways_pages():
     assert "1/3" not in d.pages[1].text()
 
 
+def test_drucksache_in_a_sideways_margin_is_no_page_number():
+    d = parse(make_pdf([_sideways_table([T(290, 800, n, 9)]) for n in ("19/4711", "19/4712")]), NO_OCR)
+    assert not any(b.kind is BlockKind.PAGE_NUMBER for p in d.pages for b in p.blocks)
+
+
 def _letter(sep, word="Seite"):
     """A letter in the middle of a statement: "1/3", then "Seite 2 von 3", "Seite 3 von 3"."""
     return [body(200)] + [body(200) + _band(280, 790, f"{word} {n}{sep}3" if n > 1 else "1/3") for n in (1, 2, 3)]
