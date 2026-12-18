@@ -509,6 +509,12 @@ def _letter(sep, word="Seite"):
         ([body(200) + _band(280, 790, f"{n}/5") for n in range(1, 6)], 5, ["5"]),
         # a letter appended to a bundle, its unnumbered first page counted: "N von M" is never a Drucksache
         ([body(200)] * 4 + [body(200) + _band(280, 790, "2 von 2")], 1, [None] * 4 + ["2"]),
+        # a "3/12" header cell over the page number on every page reads only its own page
+        (
+            [body(200) + _band(280, 30, "3/12") + _band(280, 790, f"{n}/12") for n in range(1, 13)],
+            1,
+            [str(n) for n in range(1, 13)],
+        ),
     ],
     ids=[
         "letter-von",
@@ -523,6 +529,7 @@ def _letter(sep, word="Seite"):
         "same-n-on-two-pages",
         "one-page-range",
         "lone-von",
+        "header-cell-of-the-same-total",
     ],
 )
 def test_page_of_total(pages, first_page, printed):

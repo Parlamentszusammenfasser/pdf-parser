@@ -65,7 +65,13 @@ def mark_page_of_total(pages: list[Page], page_count: int) -> None:
     # shortcut: a date "03/24" on page 3 and "11/24" on page 11 of a 30-page PDF still count pages; check that
     # N advances with the PDF page once such a document turns up
     cells = [_band_cells(p) for p in pages]
-    readings = [_readings(cs, page_count) for cs in cells]
+    found = [_plausible(cs, page_count) for cs in cells]
+    pages_with = Counter(r for f in found for r in f)
+    # a header cell "3/12" over the page number "n/12" on most pages reads no page but its own
+    readings = [
+        _without_tables({r for r in f if 2 * pages_with[r] <= len(pages) or _own(r, page, page_count)})
+        for page, f in zip(pages, found, strict=True)
+    ]
     counted: dict[int, set[int]] = {}  # total -> the N pages read of it
     for rs in readings:
         for n, total in rs:
@@ -75,24 +81,30 @@ def mark_page_of_total(pages: list[Page], page_count: int) -> None:
         for cell in cs:
             if not (m := _SLASH_TOTAL.match(cell)) or (reading := (int(m[1]), int(m[2]))) not in rs:
                 continue
-            n, total = reading
-            # a one-page letter attached to a statement counts "1/1" in the middle of the document
-            own = total == 1 or reading == (page.number, page_count)
-            if own or counted[total] != {n}:
+            if _own(reading, page, page_count) or counted[reading[1]] != {reading[0]}:
                 page.page_of_total.add(cell)
 
 
-def _readings(cells: list[str], page_count: int) -> set[tuple[int, int]]:
-    """The plausible (N, M) a page's cells count, any form: 1 <= N <= M <= the PDF's pages. A page reading two N
-    of one total is a table ("Anlage 1/5", "Anlage 2/5") and counts none of it."""
+def _own(reading: tuple[int, int], page: Page, page_count: int) -> bool:
+    # a one-page letter attached to a statement counts "1/1" in the middle of the document
+    return reading[1] == 1 or reading == (page.number, page_count)
+
+
+def _plausible(cells: list[str], page_count: int) -> set[tuple[int, int]]:
+    """The plausible (N, M) a page's cells count, any form: 1 <= N <= M <= the PDF's pages."""
     found: set[tuple[int, int]] = set()
     for cell in cells:
         if r := _ANY_TOTAL.match(cell):
             n, total = int(r[1]), int(r[2])
             if 1 <= n <= total <= page_count:
                 found.add((n, total))
-    totals = Counter(total for _, total in found)
-    return {r for r in found if totals[r[1]] == 1}
+    return found
+
+
+def _without_tables(readings: set[tuple[int, int]]) -> set[tuple[int, int]]:
+    """A page reading two N of one total is a table ("Anlage 1/5", "Anlage 2/5") and counts none of it."""
+    totals = Counter(total for _, total in readings)
+    return {r for r in readings if totals[r[1]] == 1}
 
 
 def _band_cells(page: Page) -> list[str]:
