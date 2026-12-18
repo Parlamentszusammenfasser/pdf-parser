@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from difflib import SequenceMatcher
 
 from ..model import BBox, Block, BlockKind, Line, Page
@@ -65,32 +66,33 @@ def mark_page_of_total(pages: list[Page], page_count: int) -> None:
     # N advances with the PDF page once such a document turns up
     cells = [_band_cells(p) for p in pages]
     readings = [_readings(cs, page_count) for cs in cells]
-    counted: dict[int, dict[int, set[int]]] = {}  # total -> N -> indices of the pages reading N of it
-    for i, rs in enumerate(readings):
+    counted: dict[int, set[int]] = {}  # total -> the N pages read of it
+    for rs in readings:
         for n, total in rs:
-            counted.setdefault(total, {}).setdefault(n, set()).add(i)
-    for i, page in enumerate(pages):
+            counted.setdefault(total, set()).add(n)
+    for page, cs, rs in zip(pages, cells, readings, strict=True):
         page.page_of_total = set()
-        for cell in cells[i]:
-            if not (m := _SLASH_TOTAL.match(cell)) or (reading := (int(m[1]), int(m[2]))) not in readings[i]:
+        for cell in cs:
+            if not (m := _SLASH_TOTAL.match(cell)) or (reading := (int(m[1]), int(m[2]))) not in rs:
                 continue
             n, total = reading
             # a one-page letter attached to a statement counts "1/1" in the middle of the document
             own = total == 1 or reading == (page.number, page_count)
-            # linear: before a confirming N come at most N itself and this page's own other readings
-            if own or any(k != n and ps != {i} for k, ps in counted[total].items()):
+            if own or counted[total] != {n}:
                 page.page_of_total.add(cell)
 
 
 def _readings(cells: list[str], page_count: int) -> set[tuple[int, int]]:
-    """The plausible (N, M) a page's cells count, any form: 1 <= N <= M <= the PDF's pages."""
-    found = set()
+    """The plausible (N, M) a page's cells count, any form: 1 <= N <= M <= the PDF's pages. A page reading two N
+    of one total is a table ("Anlage 1/5", "Anlage 2/5") and counts none of it."""
+    found: set[tuple[int, int]] = set()
     for cell in cells:
         if r := _ANY_TOTAL.match(cell):
             n, total = int(r[1]), int(r[2])
             if 1 <= n <= total <= page_count:
                 found.add((n, total))
-    return found
+    totals = Counter(total for _, total in found)
+    return {r for r in found if totals[r[1]] == 1}
 
 
 def _band_cells(page: Page) -> list[str]:
