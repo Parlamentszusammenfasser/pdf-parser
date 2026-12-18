@@ -71,6 +71,11 @@ class TestSegmentation:
     def seg(self, words, w=595, h=842):
         return Segmenter(w, h).segment(words)
 
+    def text(self, words):
+        region = self.seg(words)
+        fill_leaves(region, 1)
+        return " ".join(b.raw_text for b in region.iter_blocks())
+
     def test_single_column_is_one_leaf(self):
         region = self.seg(lines_block(70, 100, PROSE))
         assert region.kind is RegionKind.LEAF
@@ -99,8 +104,6 @@ class TestSegmentation:
         region = self.seg(left + right)
         cols = [r for r in region.iter_regions() if r.kind is RegionKind.COLUMNS]
         assert cols, "columns expected"
-        from pazufa_pdf_parser._pipeline.layout.blocks import fill_leaves
-
         fill_leaves(region, 1)
         text = " ".join(b.raw_text for b in region.iter_blocks())
         assert text.index("linke Spalte Zeile vier") < text.index("rechte Spalte Zeile eins")
@@ -158,8 +161,6 @@ class TestSegmentation:
         region = self.seg(address + sidebar + body)
         cols = [r for r in region.iter_regions() if r.kind is RegionKind.COLUMNS]
         assert cols and cols[0].aside_first
-        from pazufa_pdf_parser._pipeline.layout.blocks import fill_leaves
-
         fill_leaves(region, 1)
         order = [b.raw_text.split("\n")[0] for b in region.iter_blocks()]
         assert order[0].startswith("Verband")  # sidebar first
@@ -216,9 +217,7 @@ class TestSegmentation:
             if indent:
                 ws += lines_block(indent, y + 13, ["mit einem längeren Titel der Fraktion", "– Drucksache 18/1"])
             ws += lines_block(right_x, y, [aside, "5 Min. je Fraktion"], char_w=right_char_w)
-        region = self.seg(ws)
-        fill_leaves(region, 1)
-        text = " ".join(b.raw_text for b in region.iter_blocks())
+        text = self.text(ws)
         assert [text.index(m) for m in expected] == sorted(text.index(m) for m in expected)
 
     def test_sidebar_running_on_beside_a_numbered_item(self):
@@ -228,9 +227,7 @@ class TestSegmentation:
         ws += lines_block(90, 165, ["Wie viele Stellen sind im Haushalt", "vorgesehen und besetzt?"])
         sidebar = ["Bearbeiter: Huber", "Telefon 089 1234", "Telefax 089 1235", "Datum 12.03.2024", "Az. 1-2345"]
         ws += lines_block(400, 74, [*sidebar, "Ihr Zeichen", "vom 1.3.2024", "Az. 9-8765"], size=8, leading=1.625)
-        region = self.seg(ws)
-        fill_leaves(region, 1)
-        text = " ".join(b.raw_text for b in region.iter_blocks())
+        text = self.text(ws)
         assert text.index("Az. 9-8765") < text.index("Bayerischer")
 
     @pytest.mark.parametrize(
@@ -258,8 +255,6 @@ class TestSegmentation:
         right = list(txt)
         right[3] = "die Wörter gestrichen. (unverändert)"
         region = self.seg(lines_block(60, 100, txt) + lines_block(320, 100, right))
-        from pazufa_pdf_parser._pipeline.layout.blocks import fill_leaves
-
         fill_leaves(region, 1)
         detect_synopsis(region, lambda r: " ".join(b.raw_text for b in r.iter_blocks()))
         assert any(r.synopsis for r in region.iter_regions())
@@ -284,8 +279,6 @@ class TestSegmentation:
             ],
         )
         region = self.seg(left + right)
-        from pazufa_pdf_parser._pipeline.layout.blocks import fill_leaves
-
         fill_leaves(region, 1)
         detect_synopsis(region, lambda r: " ".join(b.raw_text for b in r.iter_blocks()))
         assert not any(r.synopsis for r in region.iter_regions())
