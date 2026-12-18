@@ -471,9 +471,9 @@ def test_page_of_total_cell_beside_sideways_pages():
     assert "1/3" not in d.pages[1].text()
 
 
-def _letter(sep):
+def _letter(sep, word="Seite"):
     """A letter in the middle of a statement: "1/3", then "Seite 2 von 3", "Seite 3 von 3"."""
-    return [body(200)] + [body(200) + _band(280, 790, f"Seite {n}{sep}3" if n > 1 else "1/3") for n in (1, 2, 3)]
+    return [body(200)] + [body(200) + _band(280, 790, f"{word} {n}{sep}3" if n > 1 else "1/3") for n in (1, 2, 3)]
 
 
 @pytest.mark.parametrize(
@@ -481,6 +481,7 @@ def _letter(sep):
     [
         (_letter(" von "), 1, [None, "1", "2", "3"]),
         (_letter("/"), 1, [None, "1", "2", "3"]),
+        (_letter(" of ", "Page"), 1, [None, "1", "2", "3"]),
         # parsing the end of a longer PDF: the total is the PDF's, not the parsed pages'
         ([body(200) + _band(280, 790, f"{n}/20") for n in range(1, 21)], 18, ["18", "19", "20"]),
         # an excerpt of a longer document counts pages the PDF lacks
@@ -503,6 +504,7 @@ def _letter(sep):
     ids=[
         "letter-von",
         "letter-slash",
+        "letter-of",
         "range-of-a-longer-pdf",
         "excerpt",
         "implausible-reading",
