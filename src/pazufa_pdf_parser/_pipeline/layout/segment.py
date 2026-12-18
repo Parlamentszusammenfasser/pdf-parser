@@ -366,20 +366,28 @@ def _is_sidebar(left: list[Word], right: list[Word]) -> bool:
 
 def _items_beside(left: list[Word], right: list[Word]) -> list[float]:
     """Tops of the numbered left items a right block starts beside, as an agenda prints the time slot or speaking
-    times of an item next to it (BW, BY Tagesordnung); smaller print there, so no size check. An item's next
-    line is indented past its number or starts the next item, unlike the line under a header "17. Wahlperiode";
-    a letterhead sidebar runs on beside a numbered answer."""
-    aside, lines = build_lines(right), build_lines(left)
-    starts = [
-        a for above, a in zip([None, *aside], aside) if above is None or a.bbox.y0 - above.bbox.y1 > RUN_ON * a.size
-    ]
+    times of an item next to it (BW, BY Tagesordnung); smaller print there, so no size check. A letterhead sidebar
+    runs on beside a numbered answer."""
+    lines, starts = build_lines(left), _block_starts(build_lines(right))
     return [
         ln.bbox.y0
         for ln, below in zip(lines, [*lines[1:], None])
-        if _ITEM_RE.fullmatch(ln.words[0].text)
-        and (below is None or below.bbox.x0 > ln.words[0].bbox.x1 or _ITEM_RE.fullmatch(below.words[0].text))
-        and any(_on_row(ln, a) for a in starts)
+        if _opens_item(ln, below) and any(_on_row(ln, s) for s in starts)
     ]
+
+
+def _opens_item(line: Line, below: Line | None) -> bool:
+    """``line`` starts with an item number, and the next line is indented past it or starts the next item, unlike
+    the line under a header "17. Wahlperiode"."""
+    number = line.words[0]
+    if not _ITEM_RE.fullmatch(number.text):
+        return False
+    return below is None or below.bbox.x0 > number.bbox.x1 or bool(_ITEM_RE.fullmatch(below.words[0].text))
+
+
+def _block_starts(lines: list[Line]) -> list[Line]:
+    """The lines set apart from the line above by more than the leading."""
+    return [b for a, b in zip([None, *lines], lines) if a is None or b.bbox.y0 - a.bbox.y1 > RUN_ON * b.size]
 
 
 def _flush_at(words: list[Word], x: float) -> bool:
