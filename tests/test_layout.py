@@ -381,6 +381,21 @@ class TestBlocks:
         blocks = split_blocks(build_lines(lines_block(70, 100, texts)), 1)
         assert "".join(b.kind.name[0] for b in blocks) == kinds
 
+    @pytest.mark.parametrize(
+        "lead,blocks",
+        [
+            (["Sehr geehrter Herr Staatsminister,"], 2),
+            (["Sehr geehrter Herr Dr. Lohner,", "sehr geehrte Damen und Herren,"], 2),
+            (["Liebe Kolleginnen und Kollegen, uns kann nicht egal sein, dass die Jugendlichen im Netz,"], 1),
+        ],
+        ids=["salutation", "two-salutations", "speech-line"],
+    )
+    def test_salutation_stands_alone(self, lead, blocks):
+        # the body may follow a letter's salutation at the leading (BY letter-image-letterhead-ocr-merge); a speech
+        # runs on past a line that starts like one (Plenarprotokoll 18/10)
+        lines = build_lines(lines_block(70, 100, [*lead, *PROSE[:2]]))
+        assert len(split_blocks(lines, 1)) == blocks
+
     def test_wrapped_date_is_not_list_item(self):
         lines = build_lines(
             lines_block(70, 100, ["Der Ausschuss hat in seiner Sitzung am", "17. Juli 2025 beraten und beschlossen."])
