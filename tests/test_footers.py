@@ -368,16 +368,25 @@ def test_wrapped_drucksache_number_stays_body(footers, wrapped, printed):
     assert all("17/1076" in d.pages[i].text() for i in wrapped)
 
 
+def _stacked(n):
+    return [T(450, 30, "Landtag", 9), T(450, 40, "Drucksache", 9), T(450, 50, n, 9)]
+
+
 def test_stacked_running_header_number_stays_furniture():
     # "Landtag" / "Drucksache" over "17/273" on every page is a running header, not a reference wrapped once;
     # OCR reads it as "17/ 273" on some pages
     pages = [
-        body(200) + [T(450, 30, "Landtag", 9), T(450, 40, "Drucksache", 9), T(450, 50, n, 9), T(290, 790, str(i), 9)]
-        for i, n in enumerate(["17/273", "17/ 273", "17/273"], 1)
+        body(200) + _stacked(n) + [T(290, 790, str(i), 9)] for i, n in enumerate(["17/273", "17/ 273", "17/273"], 1)
     ]
     d = parse(make_pdf(pages), NO_OCR)
     assert [p.printed_page for p in d.pages] == ["1", "2", "3"]
     assert not any("273" in p.text() for p in d.pages)
+
+
+def test_stacked_header_number_repeats_a_closing_cell():
+    # the neighbour prints the number in a cell beside its label: "Landtag Drucksache<tab>17/273"
+    pages = [body(200) + [T(70, 50, "Landtag Drucksache", 9), T(450, 50, "17/273", 9)], body(200) + _stacked("17/273")]
+    assert "273" not in parse(make_pdf(pages), NO_OCR).pages[1].text()
 
 
 def _row(y, *cells):
