@@ -159,7 +159,7 @@ class Segmenter:
         number "1" right of the body, so the margin gap left of it would take in the two-column footer."""
         if not own or _intersect(gutters, own):
             return False
-        return self._accept_columns(s.words, max(own, key=lambda iv: iv[1] - iv[0]))
+        return self._accept_columns(s.words, _widest(own))
 
     def _tab_stop(self, x: float) -> bool:
         """Lines on the page go on at ``x`` after a wide gap: the right column of a borderless table."""
@@ -269,7 +269,7 @@ class Segmenter:
             if g.columns:
                 gaps = self._interior(g.free, g.words, min_w)
                 if gaps:
-                    cand = max(gaps, key=lambda iv: iv[1] - iv[0])
+                    cand = _widest(gaps)
                     if self._accept_columns(g.words, cand):
                         gap = cand
             if gap is None and decided and decided[-1][1] is None:
@@ -339,6 +339,10 @@ def _split_at(words: list[Word], cuts: list[float], centre: Callable[[Word], flo
     for w in words:
         parts[bisect(cuts, centre(w))].append(w)
     return [p for p in parts if p]
+
+
+def _widest(gaps: list[Interval]) -> Interval:
+    return max(gaps, key=lambda iv: iv[1] - iv[0])
 
 
 def _sides(words: list[Word], x: float) -> tuple[list[Word], list[Word]]:
