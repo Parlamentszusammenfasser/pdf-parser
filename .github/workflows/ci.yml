@@ -5,6 +5,7 @@ name: CI
 #   release note).
 # Stage 2, after the audit: ruff, mypy, pytest on 3.12–3.15 with coverage,
 #   pytest on Windows, and a wheel build that is installed and smoke-tested.
+# Last: ci-ok, the only check the ruleset on main requires.
 #
 # On main, release.yml calls this workflow and releases once it passed.
 #
@@ -211,3 +212,14 @@ jobs:
           name: dist
           path: dist/
           retention-days: 7
+
+  # One required check instead of every job name, so a new job or Python version
+  # needs no change to the ruleset. List every job of this file in needs.
+  ci-ok:
+    if: always()  # a skipped required check would count as passed
+    needs: [dependency-audit, secrets-scan, codeql, workflow-lint, pr-title, lint, pytest, pytest-windows, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if a job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
