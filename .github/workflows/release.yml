@@ -8,6 +8,10 @@ name: Release
 # (trusted publishing, no token). Renaming either breaks the upload until the
 # publisher entry on pypi.org is changed too.
 #
+# main is protected, so the release commit is pushed with a deploy key that the
+# ruleset lets through. The key is the secret RELEASE_DEPLOY_KEY of the
+# environment "release", which only main can use.
+#
 # A downloaded wheel can be verified with
 #   gh attestation verify pazufa_pdf_parser-x.y.z-py3-none-any.whl -R Parlamentszusammenfasser/pdf-parser
 
@@ -23,6 +27,8 @@ env:
 
 jobs:
   ci:
+    # unlike GITHUB_TOKEN, a deploy key's push starts this workflow again
+    if: "!startsWith(github.event.head_commit.message, 'chore(release): ')"
     permissions:
       contents: read
       security-events: write
@@ -37,8 +43,9 @@ jobs:
     concurrency:
       group: release
       cancel-in-progress: false
+    environment: release
     permissions:
-      contents: write      # push the release commit and tag, create the GitHub Release
+      contents: write      # create the GitHub Release
       id-token: write      # sign the provenance attestation
       attestations: write  # store it
     outputs:
@@ -47,7 +54,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0  # PSR reads all commits and tags since the last release
-          persist-credentials: false  # PSR pushes with GH_TOKEN itself
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+          persist-credentials: true  # PSR pushes the release commit and tag with the key
       - run: pipx install "uv==$UV_VERSION"
       - name: Configure git
         run: |

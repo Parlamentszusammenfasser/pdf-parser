@@ -59,6 +59,7 @@ build_command = "uv lock --upgrade-package pazufa-pdf-parser && git add uv.lock 
 [tool.semantic_release.remote]
 type = "github"
 token = { env = "GH_TOKEN" }
+ignore_token_for_push = true  # push with the deploy key of the checkout, see release.yml
 
 [tool.semantic_release.branches.main]
 match = "main"
