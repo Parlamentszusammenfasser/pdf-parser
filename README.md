@@ -13,7 +13,7 @@ and scans (OCR via tesseract).
 ## Quick start
 
 ```sh
-uv add git+https://github.com/Parlamentszusammenfasser/pdf-parser --tag <release>
+uv add pazufa-pdf-parser
 ```
 
 ```python
@@ -28,10 +28,10 @@ render(doc, "html")                # or "txt", "raw", "json"
 pazufa-pdf-parser drucksache.pdf   # clean text to stdout
 ```
 
-Requires Python ≥ 3.12. Use a
-[release](https://github.com/Parlamentszusammenfasser/pdf-parser/releases) tag
-for `<release>`; each release carries the wheel and sdist with a
-build-provenance attestation. For scans, install `tesseract` with German data
+Requires Python ≥ 3.12. Each
+[release](https://github.com/Parlamentszusammenfasser/pdf-parser/releases)
+also carries the wheel and sdist with a build-provenance attestation. For
+scans, install `tesseract` with German data
 (`apt install tesseract-ocr tesseract-ocr-deu`); without it, pages that need
 OCR stay empty and the report says why.
 
@@ -49,7 +49,7 @@ OCR stay empty and the report says why.
 8. **flow**: paragraphs that continue on the next page or column
 
 If a step other than extract and layout fails, the document is still returned and the failure is
-recorded in its report. Details: [docs/architecture.md](docs/architecture.md).
+recorded in its report. Details: [docs/architecture.md](https://github.com/Parlamentszusammenfasser/pdf-parser/blob/main/docs/architecture.md).
 
 ## Library
 
@@ -226,4 +226,4 @@ uv sync
 uv run ruff format && uv run ruff check && uv run mypy && uv run pytest
 ```
 
-See [docs/architecture.md](docs/architecture.md) and [CLAUDE.md](CLAUDE.md).
+See [docs/architecture.md](https://github.com/Parlamentszusammenfasser/pdf-parser/blob/main/docs/architecture.md) and [CLAUDE.md](https://github.com/Parlamentszusammenfasser/pdf-parser/blob/main/CLAUDE.md).
