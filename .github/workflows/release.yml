@@ -1,0 +1,102 @@
+name: Release
+
+# Every push to main: run CI, then semantic release (version bump commit, x.y.z
+# tag, GitHub Release with wheel + sdist and a build-provenance attestation),
+# then upload the same files to PyPI.
+#
+# PyPI accepts uploads only from this file name and the environment "pypi"
+# (trusted publishing, no token). Renaming either breaks the upload until the
+# publisher entry on pypi.org is changed too.
+#
+# A downloaded wheel can be verified with
+#   gh attestation verify pazufa_pdf_parser-x.y.z-py3-none-any.whl -R Parlamentszusammenfasser/pdf-parser
+
+on:
+  push:
+    branches: [main]
+
+# One release at a time, and never cancelled halfway.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: '0.13.10'
+
+jobs:
+  ci:
+    permissions:
+      contents: read
+      security-events: write
+    uses: $/.github/workflows/ci.yml
+
+  # No-op unless a feat/fix/perf (or breaking) commit landed since the last tag.
+  # Configuration: [tool.semantic_release] in pyproject.toml.
+  release:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write      # push the release commit and tag, create the GitHub Release
+      id-token: write      # sign the provenance attestation
+      attestations: write  # store it
+    outputs:
+      released: ${{ steps.release.outputs.released }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0  # PSR reads all commits and tags since the last release
+          persist-credentials: false  # PSR pushes with GH_TOKEN itself
+      - run: pipx install "uv==$UV_VERSION"
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      # Bumps the version, re-locks and builds (build_command), commits, tags,
+      # pushes and creates the GitHub Release. Writes released/version/tag to
+      # GITHUB_OUTPUT.
+      - name: Release
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: uvx --from python-semantic-release==10.7.0 semantic-release version --no-changelog
+
+      - name: Attest build provenance
+        if: steps.release.outputs.released == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+
+      - name: Attach wheel and sdist to the GitHub Release
+        if: steps.release.outputs.released == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: uvx --from python-semantic-release==10.7.0 semantic-release publish
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.release.outputs.released == 'true'
+        with:
+          name: release-dist  # "dist" is CI's test build, with the previous version number
+          path: dist/
+          if-no-files-found: error
+
+  # Own job, so the PyPI identity is never available to the build. If the upload
+  # fails, "Re-run failed jobs" retries it with the same files.
+  publish-pypi:
+    needs: release
+    if: needs.release.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/pazufa-pdf-parser
+    permissions:
+      id-token: write  # trusted publishing
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

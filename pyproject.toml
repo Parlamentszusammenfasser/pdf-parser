@@ -43,9 +43,10 @@ source = ["pazufa_pdf_parser"]
 [tool.coverage.report]
 fail_under = 90
 
-# Releases (CI on main): the next version comes from Conventional Commits.
+# Releases (release.yml on main): the next version comes from Conventional Commits.
 # PSR bumps project.version, re-locks, builds, commits "chore(release): x.y.z",
 # tags x.y.z and creates a GitHub Release with the wheel and sdist attached.
+# release.yml then uploads the same files to PyPI.
 # The bump is committed so `git+…@x.y.z` installs report the right version.
 [tool.semantic_release]
 version_toml = ["pyproject.toml:project.version"]
