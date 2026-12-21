@@ -15,11 +15,6 @@ on:
   push:
     branches: [main]
 
-# One release at a time, and never cancelled halfway.
-concurrency:
-  group: release
-  cancel-in-progress: false
-
 permissions:
   contents: read
 
@@ -38,6 +33,10 @@ jobs:
   release:
     needs: ci
     runs-on: ubuntu-latest
+    # On this job only: an upload waiting for approval must not hold back the next release.
+    concurrency:
+      group: release
+      cancel-in-progress: false
     permissions:
       contents: write      # push the release commit and tag, create the GitHub Release
       id-token: write      # sign the provenance attestation
