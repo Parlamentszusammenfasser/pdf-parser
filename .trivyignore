@@ -1,0 +1,5 @@
+# Trivy CVE ignore list, picked up by default from the repo root
+# Format: <CVE-ID> [exp:<YYYY-MM-DD>]
+
+# pillow 13.0.0: no fix released upstream; only ImageMath is affected, which is unused here
+CVE-2026-137940 exp:2027-01-31
